@@ -1,12 +1,23 @@
 .profileMain {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    width: 100%;
-    max-width: 1228px;
-    margin: 0 auto;
-    padding: 24px;
+    display: grid;
+    grid-template-columns: var(--rail-width) minmax(0, var(--feed-max-width));
+    grid-template-areas:
+        "header header"
+        "taste listings";
+    justify-content: center;
+    align-items: start;
+    gap: 24px;
+    padding: var(--page-gutter) var(--page-gutter) 40px;
     box-sizing: border-box;
+}
+
+.profileMain > .profile-header {
+    grid-area: header;
+}
+
+.profileListings {
+    grid-area: listings;
+    min-width: 0;
 }
 
 .profile-card {
@@ -17,15 +28,34 @@
 }
 
 .profileTasteGrid {
-    display: flex;
-    flex-wrap: wrap;
+    grid-area: taste;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
-    align-items: stretch;
+}
+
+@media (max-width: 1023px) {
+    .profileMain {
+        grid-template-columns: minmax(0, var(--feed-max-width));
+        grid-template-areas:
+            "header"
+            "taste"
+            "listings";
+    }
+
+    .profileTasteGrid {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    }
+}
+
+@media (max-width: 767px) {
+    .profileMain {
+        gap: 16px;
+        padding-bottom: 32px;
+    }
 }
 
 .profile-taste-card {
-    flex: 1;
-    min-width: 200px;
     padding: 16px;
     display: flex;
     flex-direction: column;
@@ -66,6 +96,8 @@
     color: var(--text-primary);
     background-color: var(--tag-surface);
     border: 1px solid var(--border-strong);
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
 }
 
 .profile-artist-tag {

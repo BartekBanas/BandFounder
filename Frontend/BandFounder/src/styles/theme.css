@@ -1,5 +1,20 @@
 :root {
+    --header-height: 64px;
+    --page-gutter: 24px;
+    --rail-width: 300px;
+    --feed-max-width: 880px;
     color-scheme: dark;
+}
+
+@media (max-width: 767px) {
+    :root {
+        --page-gutter: 16px;
+    }
+}
+
+/* Feed and profile share column edges, so reserve the scrollbar even when the page is short. */
+html:has(#mainContainer, .profileMain) {
+    scrollbar-gutter: stable;
 }
 
 body {

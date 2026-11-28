@@ -47,7 +47,7 @@ export const ConversationPaneSkeleton: FC<ConversationPaneSkeletonProps> = ({bac
                 </div>
             ))}
         </div>
-        <div className="conversationSkeletonComposer">
+        <div id="sendBox">
             <Skeleton variant="rounded" height={44} sx={{flex: 1, borderRadius: '20px'}}/>
             <Skeleton variant="circular" width={44} height={44}/>
         </div>

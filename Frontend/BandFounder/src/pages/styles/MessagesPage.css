@@ -1,23 +1,17 @@
 #messagesPage{
-    display: flex;
-    flex-direction: row;
-    justify-content: center;
-    align-items: stretch;
-    gap: 16px;
-    max-width: 1200px;
-    height: calc(100vh - 81px);
-    height: calc(100dvh - 81px);
-    margin: 0 auto;
-    padding: 24px 20px;
-    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: clamp(280px, 22vw, 360px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: calc(100vh - var(--header-height));
+    height: calc(100dvh - var(--header-height));
+    overflow: clip;
 }
 
 /* Mobile: show one pane at a time. The list is shown until a conversation is opened,
    then the conversation fills the screen and the back button returns to the list. */
 @media (max-width: 768px){
     #messagesPage{
-        gap: 0;
-        padding: 0;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     #messagesPage:not(.has-selection) #mainSelectedConversation{

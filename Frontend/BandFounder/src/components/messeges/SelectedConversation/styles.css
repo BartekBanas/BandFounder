@@ -1,15 +1,12 @@
 #mainSelectedConversation{
     display: flex;
     flex-direction: column;
-    flex: 1;
     min-width: 0;
     min-height: 0;
     height: 100%;
     box-sizing: border-box;
     background-color: var(--card-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: 16px;
-    overflow: hidden;
+    overflow: clip;
 }
 
 #mainSelectedConversation .conversationBackButton{
@@ -20,6 +17,7 @@
 .conversationHeader{
     display: flex;
     align-items: center;
+    flex-shrink: 0;
     gap: 8px;
     min-height: 60px;
     padding: 10px 16px;
@@ -98,7 +96,9 @@
     margin: 0;
     list-style: none;
     box-sizing: border-box;
+    overflow-x: hidden;
     overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 #fullConversation,
@@ -121,11 +121,6 @@
     font-size: 0.9rem;
     text-align: center;
     color: var(--text-secondary);
-}
-
-.messagesBottomAnchor{
-    height: 1px;
-    flex-shrink: 0;
 }
 
 .messageDayDivider{
@@ -198,6 +193,7 @@
 .messageBody{
     flex: 1;
     min-width: 0;
+    container-type: inline-size;
 }
 
 .messageHeader{
@@ -222,6 +218,7 @@
 }
 
 .messageContent{
+    max-width: 72ch;
     font-size: 0.95rem;
     line-height: 1.25rem;
     color: var(--text-primary);
@@ -234,9 +231,15 @@
     text-decoration: underline;
 }
 
+.messageContent iframe{
+    display: block;
+    width: min(70cqw, 560px);
+}
+
 #sendBox{
     display: flex;
     align-items: flex-end;
+    flex-shrink: 0;
     gap: 8px;
     padding: 12px 16px 16px;
     border-top: 1px solid var(--border-subtle);
@@ -283,11 +286,6 @@
 }
 
 @media (max-width: 768px){
-    #mainSelectedConversation{
-        border: none;
-        border-radius: 0;
-    }
-
     #mainSelectedConversation .conversationBackButton{
         display: inline-flex;
     }
