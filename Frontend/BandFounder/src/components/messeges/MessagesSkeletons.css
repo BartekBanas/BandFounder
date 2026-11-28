@@ -1,0 +1,42 @@
+.conversationListSkeleton{
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px 4px 0;
+}
+
+.conversationSkeletonRow{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px;
+}
+
+.conversationSkeletonText{
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+.conversationPaneSkeleton{
+    cursor: progress;
+}
+
+.conversationSkeletonThread{
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.conversationSkeletonComposer{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px 16px;
+    border-top: 1px solid var(--border-subtle);
+    background-color: var(--card-surface);
+}

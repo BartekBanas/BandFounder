@@ -32,7 +32,7 @@ export const MessagesPage: FC = () => {
     }, [bumpRoom, clearRoom, myId, selectedId]);
 
     return (
-        <div id="messagesPage">
+        <div id="messagesPage" className={selectedId ? 'has-selection' : undefined}>
             <AllConversations selectedId={selectedId} activity={activity}/>
             <SelectedConversation
                 key={selectedId}

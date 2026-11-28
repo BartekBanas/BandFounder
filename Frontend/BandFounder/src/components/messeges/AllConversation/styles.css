@@ -3,32 +3,87 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
+    width: 30%;
+    min-width: 280px;
+    max-width: 360px;
+    padding: 16px 12px 12px;
+    box-sizing: border-box;
     background-color: var(--card-surface);
     border: 1px solid var(--border-subtle);
     border-radius: 16px;
-    padding: 12px;
-    width: 30%;
-    min-width: 280px;
-    max-width: 420px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
-    box-sizing: border-box;
     overflow: hidden;
 }
 
 #chatroomListActions{
     display: flex;
-    align-items: flex-start;
-    gap: 4px;
-    margin: 4px 4px 12px;
+    align-items: center;
+    gap: 8px;
+    margin: 0 4px 16px;
+}
+
+#chatroomListActions .MuiOutlinedInput-root{
+    border-radius: 999px;
+    background-color: var(--card-surface-elevated);
+}
+
+#chatroomListActions .MuiOutlinedInput-notchedOutline{
+    border-color: var(--border-subtle);
+}
+
+#chatroomListActions .MuiInputBase-input::placeholder{
+    color: var(--text-muted);
+    opacity: 1;
 }
 
 #chatroomsListHeading{
-    margin: 4px 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 8px 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.chatroomsListCount{
+    min-width: 1.25rem;
+    padding: 0 6px;
+    border-radius: 999px;
+    background-color: var(--surface-overlay-subtle);
     font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-weight: 600;
+    line-height: 1.25rem;
+    text-align: center;
     color: var(--text-muted);
+}
+
+.chatroomsEmptyState{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 32px 16px;
+    text-align: center;
+}
+
+.chatroomsEmptyIcon{
+    font-size: 36px !important;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+}
+
+.chatroomsEmptyTitle{
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.chatroomsEmptyText{
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: var(--text-secondary);
 }
 
 #openConversationsList{
@@ -37,7 +92,7 @@
     padding: 0 2px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
     overflow-y: auto;
     flex: 1;
     min-height: 0;
@@ -53,23 +108,29 @@
     align-items: center;
     gap: 12px;
     border-radius: 12px;
-    padding: 8px 10px;
+    padding: 8px 10px 8px 8px;
     cursor: pointer;
     transition: background-color 0.15s ease;
-    will-change: transform;
 }
 
 .singleConversationShortcut:hover{
-    background-color: var(--card-surface-elevated);
+    background-color: var(--surface-overlay-subtle);
 }
 
 .singleConversationShortcut.active{
     background-color: var(--card-surface-elevated);
+    box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.conversationDetails{
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
 }
 
 .conversationName{
-    flex: 1;
-    min-width: 0;
     font-size: 0.95rem;
     font-weight: 500;
     color: var(--text-primary);
@@ -83,14 +144,20 @@
     color: var(--text-on-dark);
 }
 
+.conversationActivity{
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
 .conversationUnreadBadge{
     flex-shrink: 0;
     min-width: 1.25rem;
     height: 1.25rem;
     padding: 0 6px;
     border-radius: 999px;
-    background-color: var(--error-main);
-    color: var(--text-on-dark);
+    background-color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.7rem;
     font-weight: 700;
     line-height: 1.25rem;
@@ -102,15 +169,41 @@
 }
 
 .singleConversationShortcut .leaveChatroomBtn{
+    display: flex;
+    flex-shrink: 0;
     opacity: 0;
     transition: opacity 0.15s ease;
     color: var(--text-secondary);
 }
 
-.singleConversationShortcut:hover .leaveChatroomBtn{
+.singleConversationShortcut:hover .leaveChatroomBtn,
+.singleConversationShortcut:focus-within .leaveChatroomBtn{
     opacity: 1;
 }
 
 .singleConversationShortcut .leaveChatroomBtn:hover{
     color: var(--text-primary);
+}
+
+/* Touch screens have no hover, so the leave action stays visible there. */
+@media (hover: none){
+    .singleConversationShortcut .leaveChatroomBtn{
+        opacity: 1;
+    }
+}
+
+@media (max-width: 768px){
+    #mainChatroomsList{
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+        padding: 16px 12px 8px;
+        border: none;
+        border-radius: 0;
+    }
+
+    /* Browsers zoom into form fields below 16px, so keep the search input at 16px. */
+    #chatroomListActions .MuiInputBase-input{
+        font-size: 16px;
+    }
 }
