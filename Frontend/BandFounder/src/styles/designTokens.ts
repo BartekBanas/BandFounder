@@ -24,7 +24,7 @@ export const designTokens = {
     successBorder: 'rgba(76, 175, 80, 0.4)',
     successSurface: 'rgba(76, 175, 80, 0.08)',
     errorMain: '#ef4444',
-    link: '#d9d9d9',
+    link: '#3b82f6',
     overlayBackdrop: 'rgba(0, 0, 0, 0.78)',
     headerBackground: 'rgba(18, 18, 18, 0.85)',
     surfaceOverlaySubtle: 'rgba(255, 255, 255, 0.06)',
