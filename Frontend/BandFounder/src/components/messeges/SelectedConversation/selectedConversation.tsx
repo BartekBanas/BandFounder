@@ -1,9 +1,10 @@
-import React, {FC, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
+import React, {Fragment, FC, useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
 import {Message} from "../../../types/Message";
-import {IconButton, TextField} from "@mui/material";
+import {CircularProgress, IconButton, TextField} from "@mui/material";
 import SendIcon from "@mui/icons-material/Send";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import "./styles.css";
 import "../../../styles/customScrollbar.css";
 import {getMessagesFromChatroom, sendMessage} from "../../../api/messages";
@@ -16,9 +17,9 @@ import InteractiveUserAvatar from "../../common/InteractiveUserAvatar";
 import {formatMessageWithLinks} from "../../common/utils";
 import {GroupMembersPanel} from "./GroupMembersPanel";
 import {MissingContent} from "../../common/MissingContent";
-import {AppLoader} from "../../common/AppLoader";
 import {API_URL} from "../../../config";
 import {useUnreadMessages} from "../../../hooks/useUnreadMessages";
+import {ConversationPaneSkeleton} from "../MessagesSkeletons";
 import {formatDayDividerLabel, isSameDay} from "../messageDates";
 
 interface SelectedConversationProps {
@@ -66,6 +67,15 @@ function sortMessagesByDate(messages: MessageWithSenderName[]): MessageWithSende
     );
 }
 
+// Consecutive messages share a heading when they come from the same sender within five minutes on the same day.
+function belongsToSameGroup(earlier: MessageWithSenderName, later: MessageWithSenderName): boolean {
+    const earlierDate = parseMessageDate(earlier.sentDate);
+    const laterDate = parseMessageDate(later.sentDate);
+    return earlier.senderId === later.senderId &&
+        isSameDay(earlierDate, laterDate) &&
+        laterDate.getTime() - earlierDate.getTime() <= GROUP_TIME_GAP_MS;
+}
+
 interface MessageComposerProps {
     onSend: (content: string) => Promise<void>;
 }
@@ -101,7 +111,7 @@ const MessageComposer: FC<MessageComposerProps> = ({onSend}) => {
                 multiline
                 maxRows={4}
                 variant="outlined"
-                label="Type a message"
+                placeholder="Write a message"
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
                 onKeyDown={handleKeyDown}
@@ -113,12 +123,12 @@ const MessageComposer: FC<MessageComposerProps> = ({onSend}) => {
                 }}
             />
             <IconButton
-                color="primary"
+                className="sendMessageButton"
                 onClick={() => void handleSend()}
                 aria-label="Send message"
                 disabled={sending}
             >
-                <SendIcon/>
+                <SendIcon fontSize="small"/>
             </IconButton>
         </div>
     );
@@ -419,14 +429,6 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
         }
     }, [id]);
 
-    if (!id) {
-        return (
-            <div id="mainSelectedConversation">
-                <div id="emptyConversation">Select a chat to start messaging</div>
-            </div>
-        );
-    }
-
     const backButton = (
         <IconButton
             className="conversationBackButton"
@@ -439,13 +441,20 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
         </IconButton>
     );
 
-    if (chatroomState === "loading") {
+    if (!id) {
         return (
             <div id="mainSelectedConversation">
-                {backButton}
-                <AppLoader size={48}/>
+                <div id="emptyConversation">
+                    <ChatBubbleOutlineIcon className="emptyConversationIcon"/>
+                    <h2 className="emptyConversationTitle">Your messages</h2>
+                    <p className="emptyConversationText">Select a conversation to start messaging.</p>
+                </div>
             </div>
         );
+    }
+
+    if (chatroomState === "loading") {
+        return <ConversationPaneSkeleton backButton={backButton}/>;
     }
 
     if (chatroomState === "missing") {
@@ -474,38 +483,42 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
 
     return (
         <div id="mainSelectedConversation">
-            <header id="selectedConversationTitle">
+            <header className="conversationHeader">
                 {backButton}
-                <h1>{chatroomName}</h1>
-                {chatroom?.type === ChatRoomType.General && (
-                    <>
+                <div className="conversationHeaderIdentity">
+                    <h1 id="selectedConversationTitle">{chatroomName}</h1>
+                    {chatroom?.type === ChatRoomType.General && (
                         <span className="conversationMemberCount">
                             {participants.length} {participants.length === 1 ? 'member' : 'members'}
                         </span>
+                    )}
+                </div>
+                {chatroom?.type === ChatRoomType.General && (
+                    <div className="conversationHeaderActions">
                         <GroupMembersPanel
                             chatroom={chatroom}
                             participants={participants}
                             onMembersChanged={() => setMembersVersion((version) => version + 1)}
                         />
-                    </>
+                    </div>
                 )}
             </header>
             <ul id="fullConversation" ref={conversationRef} className="custom-scrollbar">
+                {loading && (
+                    <li className="messagesLoadingMore">
+                        <CircularProgress size={20} aria-label="Loading messages"/>
+                    </li>
+                )}
+                {!hasMore && currentConversation.length === 0 && (
+                    <li className="messagesEmptyState">No messages yet. Say hello.</li>
+                )}
                 {currentConversation.map((message, index) => {
-                    const previousMessage = currentConversation[index - 1];
+                    const previousMessage = index > 0 ? currentConversation[index - 1] : undefined;
                     const messageSentDate = parseMessageDate(message.sentDate);
-                    const previousMessageSentDate = previousMessage
-                        ? parseMessageDate(previousMessage.sentDate)
-                        : null;
-                    const startsNewDay = !previousMessageSentDate || !isSameDay(messageSentDate, previousMessageSentDate);
-                    const isFirstInGroup =
-                        startsNewDay ||
-                        previousMessage.senderId !== message.senderId ||
-                        messageSentDate.getTime() - previousMessageSentDate.getTime() >
-                            GROUP_TIME_GAP_MS;
-                    const messageContent = (
-                        <div className="messageContent">{formatMessageWithLinks(message.content)}</div>
-                    );
+                    const isFirstInGroup = !previousMessage || !belongsToSameGroup(previousMessage, message);
+                    const startsNewDay = !previousMessage ||
+                        !isSameDay(messageSentDate, parseMessageDate(previousMessage.sentDate));
+
                     return (
                         <Fragment key={message.id}>
                             {startsNewDay && (
@@ -513,7 +526,7 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
                                     <span>{formatDayDividerLabel(messageSentDate, now)}</span>
                                 </li>
                             )}
-                            <li className={`messageRow${isFirstInGroup ? "" : " grouped"}`}>
+                            <li className={`messageRow${isFirstInGroup ? "" : " messageRow--grouped"}`}>
                                 <div className="messageAvatarGutter">
                                     {isFirstInGroup ? (
                                         <InteractiveUserAvatar
@@ -523,19 +536,27 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
                                             showName={false}
                                         />
                                     ) : (
-                                        <span className="groupedMessageTime">
+                                        <time
+                                            className="groupedMessageTime"
+                                            dateTime={message.sentDate}
+                                            title={message.formattedSentDate}
+                                        >
                                             {formatMessageTime(messageSentDate)}
-                                        </span>
+                                        </time>
                                     )}
                                 </div>
                                 <div className="messageBody">
                                     {isFirstInGroup && (
                                         <div className="messageHeader">
                                             <span className="senderName">{message.senderName}</span>
-                                            <span className="messageTime">{message.formattedSentDate}</span>
+                                            <time className="messageTime" dateTime={message.sentDate}>
+                                                {message.formattedSentDate}
+                                            </time>
                                         </div>
                                     )}
-                                    {messageContent}
+                                    <div className="messageContent">
+                                        {formatMessageWithLinks(message.content)}
+                                    </div>
                                 </div>
                             </li>
                         </Fragment>

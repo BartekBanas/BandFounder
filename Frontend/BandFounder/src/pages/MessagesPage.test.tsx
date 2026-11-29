@@ -19,7 +19,6 @@ vi.mock('../api/chatroom', async (importOriginal) => ({
 }));
 vi.mock('../api/account', () => ({getAccount: vi.fn(), getAccounts: vi.fn()}));
 vi.mock('../api/messages', () => ({getMessagesFromChatroom: vi.fn()}));
-vi.mock('../components/common/AppLoader', () => ({AppLoader: () => null}));
 vi.mock('../components/common/InteractiveUserAvatar', () => ({default: () => null}));
 
 afterEach(() => vi.unstubAllGlobals());

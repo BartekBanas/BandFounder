@@ -2,8 +2,10 @@ import React, {FC, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import {Link, useNavigate} from "react-router-dom";
 import {ChatRoom, ChatRoomType} from "../../../types/ChatRoom";
 import {createDirectChatroom, getChatroomDestination, getMyChatrooms} from "../../../api/chatroom";
-import {Autocomplete, Avatar, CircularProgress, TextField} from "@mui/material";
+import {Autocomplete, Avatar, InputAdornment, TextField} from "@mui/material";
 import GroupsIcon from "@mui/icons-material/Groups";
+import SearchIcon from "@mui/icons-material/Search";
+import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import './styles.css'
 import '../../../styles/customScrollbar.css'
 import {getUserId} from "../../../hooks/authentication";
@@ -15,6 +17,7 @@ import {CreateGroupChatroomModal} from "./CreateGroupChatroomModal";
 import UserAvatar from "../../common/UserAvatar";
 import {useUnreadMessages} from "../../../hooks/useUnreadMessages";
 import {formatListTimestamp} from "../messageDates";
+import {ConversationListSkeleton} from "../MessagesSkeletons";
 
 interface AllConversationsProps {
     selectedId: string;
@@ -60,12 +63,12 @@ const ChatroomAvatar = memo(function ChatroomAvatar({chatRoom, myId}: { chatRoom
     switch (chatRoom.type) {
         case ChatRoomType.Direct: {
             const otherUserId = chatRoom.membersIds.find(id => id !== myId) ?? chatRoom.membersIds[0];
-            return <UserAvatar userId={otherUserId} size={48}/>;
+            return <UserAvatar userId={otherUserId} size={44}/>;
         }
 
         case ChatRoomType.General:
             return (
-                <Avatar sx={{width: 48, height: 48}}>
+                <Avatar sx={{width: 44, height: 44}}>
                     <GroupsIcon/>
                 </Avatar>
             );
@@ -109,11 +112,11 @@ const ConversationListItem = memo(function ConversationListItem({
                     <div className={`conversationName${hasUnread ? ' conversationName--unread' : ''}`}>
                         {chatRoom.name}
                     </div>
-                    {lastSent && (
+                    {lastSent ? (
                         <time className="conversationActivity" dateTime={lastSent.toISOString()}>
                             {formatListTimestamp(lastSent, new Date())}
                         </time>
-                    )}
+                    ) : <span className="conversationActivity">No messages yet</span>}
                 </div>
                 {hasUnread && (
                     <span className="conversationUnreadBadge" aria-label={`${unreadCount} unread messages`}>
@@ -319,22 +322,37 @@ export const AllConversations: FC<AllConversationsProps> = ({selectedId, activit
                     onChange={(event, newValue) => {
                         handleCreateChatroom(newValue);
                     }}
-                    renderInput={(params) => <TextField {...params} label="Search Users" variant="outlined"/>}
-                    style={{flex: 1}}
+                    renderInput={(params) => (
+                        <TextField
+                            {...params}
+                            size="small"
+                            placeholder="Find a musician to message"
+                            InputProps={{
+                                ...params.InputProps,
+                                startAdornment: (
+                                    <InputAdornment position="start">
+                                        <SearchIcon fontSize="small"/>
+                                    </InputAdornment>
+                                ),
+                            }}
+                            inputProps={{...params.inputProps, 'aria-label': 'Search users'}}
+                        />
+                    )}
+                    sx={{flex: 1, minWidth: 0}}
                 />
                 <CreateGroupChatroomModal
                     otherUsers={otherUsers}
                     onCreated={handleConversationCreated}
                 />
             </div>
-            {loading ? (
-                <div style={{display: 'flex', justifyContent: 'center', alignItems: 'center'}}>
-                    <CircularProgress size={30} sx={{marginBottom: '20px'}}/>
+            <div id="chatroomsListHeading">Conversations</div>
+            {loading && <ConversationListSkeleton/>}
+            {!loading && chatRooms.length === 0 && (
+                <div className="chatroomsEmptyState">
+                    <ChatBubbleOutlineIcon className="chatroomsEmptyIcon"/>
+                    <p className="chatroomsEmptyTitle">No conversations yet</p>
+                    <p className="chatroomsEmptyText">Search for a musician to start a conversation.</p>
                 </div>
-            ) : chatRooms.length > 0 ? (
-                <div id="chatroomsListHeading">Open Conversations</div>
-            ) : (
-                <div id="chatroomsListHeading">No conversations yet</div>
             )}
             <ul id={'openConversationsList'} className={'custom-scrollbar'} ref={listRef}>
                 {!loading && chatRooms.map((chatRoom) => (
