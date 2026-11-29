@@ -38,6 +38,16 @@
     background-color: var(--card-surface-elevated);
 }
 
+#selectedConversationTitle h1{
+    margin: 0;
+    font: inherit;
+    overflow-wrap: anywhere;
+}
+
+#mainSelectedConversation .conversationBackButton{
+    display: none;
+}
+
 #selectedConversationTitle .conversationMemberCount{
     font-size: 0.8rem;
     font-weight: 400;
@@ -58,6 +68,22 @@
 
 #fullConversation > li{
     display: flex;
+}
+
+.messageDayDivider{
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+}
+
+.messageDayDivider::before,
+.messageDayDivider::after{
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border-subtle);
 }
 
 #sendBox{
@@ -189,4 +215,24 @@
 
 .messageContent a:hover{
     text-decoration: underline;
+}
+
+@media (max-width: 768px){
+    #mainSelectedConversation{
+        border-radius: 0;
+    }
+
+    #mainSelectedConversation .conversationBackButton{
+        display: inline-flex;
+        align-self: flex-start;
+        flex-shrink: 0;
+        width: 44px;
+        height: 44px;
+        color: var(--text-primary);
+    }
+
+    #selectedConversationTitle{
+        gap: 8px;
+        padding: 8px 12px;
+    }
 }

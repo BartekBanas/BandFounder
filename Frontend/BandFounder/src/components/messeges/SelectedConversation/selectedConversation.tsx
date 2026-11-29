@@ -1,7 +1,9 @@
-import React, {FC, useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
+import React, {FC, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
+import {Link} from "react-router-dom";
 import {Message} from "../../../types/Message";
 import {IconButton, TextField} from "@mui/material";
 import SendIcon from "@mui/icons-material/Send";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import "./styles.css";
 import "../../../styles/customScrollbar.css";
 import {getMessagesFromChatroom, sendMessage} from "../../../api/messages";
@@ -17,6 +19,7 @@ import {MissingContent} from "../../common/MissingContent";
 import {AppLoader} from "../../common/AppLoader";
 import {API_URL} from "../../../config";
 import {useUnreadMessages} from "../../../hooks/useUnreadMessages";
+import {formatDayDividerLabel, isSameDay} from "../messageDates";
 
 interface SelectedConversationProps {
     id: string;
@@ -48,11 +51,6 @@ const formatMessageTime = (messageTime: Date): string => {
     const minutes = messageTime.getMinutes().toString().padStart(2, "0");
     return `${hours}:${minutes}`;
 };
-
-const isSameDay = (a: Date, b: Date): boolean =>
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate();
 
 const GROUP_TIME_GAP_MS = 5 * 60 * 1000;
 
@@ -135,7 +133,6 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
     const [pageNumber, setPageNumber] = useState<number>(1);
     const [pageSize] = useState<number>(10);
     const [hasMore, setHasMore] = useState<boolean>(true);
-    const bottomRef = useRef<HTMLDivElement>(null);
     const conversationRef = useRef<HTMLUListElement>(null);
     const ws = useRef<WebSocket | null>(null);
     const userCache = useRef<Record<string, string>>({});
@@ -199,7 +196,7 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
         }
 
         if (shouldScrollToBottomRef.current) {
-            bottomRef.current?.scrollIntoView({behavior: "auto"});
+            conversationElement.scrollTop = conversationElement.scrollHeight;
             shouldScrollToBottomRef.current = false;
         }
     }, [currentConversation]);
@@ -422,9 +419,22 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
         );
     }
 
+    const backButton = (
+        <IconButton
+            className="conversationBackButton"
+            component={Link}
+            to="/messages"
+            replace
+            aria-label="Back to conversations"
+        >
+            <ArrowBackIcon/>
+        </IconButton>
+    );
+
     if (chatroomState === "loading") {
         return (
             <div id="mainSelectedConversation">
+                {backButton}
                 <AppLoader size={48}/>
             </div>
         );
@@ -452,10 +462,13 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
         );
     }
 
+    const now = new Date();
+
     return (
         <div id="mainSelectedConversation">
-            <h1 id="selectedConversationTitle">
-                {chatroomName}
+            <header id="selectedConversationTitle">
+                {backButton}
+                <h1>{chatroomName}</h1>
                 {chatroom?.type === ChatRoomType.General && (
                     <>
                         <span className="conversationMemberCount">
@@ -468,7 +481,7 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
                         />
                     </>
                 )}
-            </h1>
+            </header>
             <ul id="fullConversation" ref={conversationRef} className="custom-scrollbar">
                 {currentConversation.map((message, index) => {
                     const previousMessage = currentConversation[index - 1];
@@ -476,48 +489,50 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
                     const previousMessageSentDate = previousMessage
                         ? parseMessageDate(previousMessage.sentDate)
                         : null;
+                    const startsNewDay = !previousMessageSentDate || !isSameDay(messageSentDate, previousMessageSentDate);
                     const isFirstInGroup =
-                        index === 0 ||
+                        startsNewDay ||
                         previousMessage.senderId !== message.senderId ||
-                        !previousMessageSentDate ||
-                        !isSameDay(messageSentDate, previousMessageSentDate) ||
                         messageSentDate.getTime() - previousMessageSentDate.getTime() >
                             GROUP_TIME_GAP_MS;
                     const messageContent = (
                         <div className="messageContent">{formatMessageWithLinks(message.content)}</div>
                     );
                     return (
-                        <li
-                            key={message.id}
-                            className={`messageRow${isFirstInGroup ? "" : " grouped"}`}
-                        >
-                            <div className="messageAvatarGutter">
-                                {isFirstInGroup ? (
-                                    <InteractiveUserAvatar
-                                        userId={message.senderId}
-                                        name={message.senderName}
-                                        size={40}
-                                        showName={false}
-                                    />
-                                ) : (
-                                    <span className="groupedMessageTime">
-                                        {formatMessageTime(messageSentDate)}
-                                    </span>
-                                )}
-                            </div>
-                            <div className="messageBody">
-                                {isFirstInGroup && (
-                                    <div className="messageHeader">
-                                        <span className="senderName">{message.senderName}</span>
-                                        <span className="messageTime">{message.formattedSentDate}</span>
-                                    </div>
-                                )}
-                                {messageContent}
-                            </div>
-                        </li>
+                        <Fragment key={message.id}>
+                            {startsNewDay && (
+                                <li className="messageDayDivider">
+                                    <span>{formatDayDividerLabel(messageSentDate, now)}</span>
+                                </li>
+                            )}
+                            <li className={`messageRow${isFirstInGroup ? "" : " grouped"}`}>
+                                <div className="messageAvatarGutter">
+                                    {isFirstInGroup ? (
+                                        <InteractiveUserAvatar
+                                            userId={message.senderId}
+                                            name={message.senderName}
+                                            size={40}
+                                            showName={false}
+                                        />
+                                    ) : (
+                                        <span className="groupedMessageTime">
+                                            {formatMessageTime(messageSentDate)}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="messageBody">
+                                    {isFirstInGroup && (
+                                        <div className="messageHeader">
+                                            <span className="senderName">{message.senderName}</span>
+                                            <span className="messageTime">{message.formattedSentDate}</span>
+                                        </div>
+                                    )}
+                                    {messageContent}
+                                </div>
+                            </li>
+                        </Fragment>
                     );
                 })}
-                <div ref={bottomRef}/>
             </ul>
             <MessageComposer onSend={handleSendMessage}/>
         </div>

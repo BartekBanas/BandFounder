@@ -8,3 +8,17 @@
     padding: 20px 16px;
     box-sizing: border-box;
 }
+
+@media (max-width: 768px){
+    #messagesPage{
+        gap: 0;
+        height: calc(100vh - 81px);
+        height: calc(100dvh - 81px);
+        padding: 0;
+    }
+
+    #messagesPage:not(.has-selection) #mainSelectedConversation,
+    #messagesPage.has-selection #mainChatroomsList{
+        display: none;
+    }
+}

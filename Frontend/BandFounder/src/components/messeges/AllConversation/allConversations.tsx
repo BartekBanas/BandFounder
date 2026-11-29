@@ -1,5 +1,5 @@
 import React, {FC, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useNavigate} from "react-router-dom";
+import {Link, useNavigate} from "react-router-dom";
 import {ChatRoom, ChatRoomType} from "../../../types/ChatRoom";
 import {createDirectChatroom, getChatroomDestination, getMyChatrooms} from "../../../api/chatroom";
 import {Autocomplete, Avatar, CircularProgress, TextField} from "@mui/material";
@@ -14,6 +14,7 @@ import {LeaveChatroomModal} from "./LeaveChatroomModal";
 import {CreateGroupChatroomModal} from "./CreateGroupChatroomModal";
 import UserAvatar from "../../common/UserAvatar";
 import {useUnreadMessages} from "../../../hooks/useUnreadMessages";
+import {formatListTimestamp} from "../messageDates";
 
 interface AllConversationsProps {
     selectedId: string;
@@ -79,7 +80,6 @@ interface ConversationListItemProps {
     myId: string;
     isSelected: boolean;
     unreadCount: number;
-    onSelect: (id: string) => void;
     onLeft: (id: string) => void;
 }
 
@@ -88,27 +88,40 @@ const ConversationListItem = memo(function ConversationListItem({
     myId,
     isSelected,
     unreadCount,
-    onSelect,
     onLeft,
 }: ConversationListItemProps) {
     const hasUnread = unreadCount > 0;
+    const sentTime = lastMessageTime(chatRoom);
+    const lastSent = sentTime ? new Date(sentTime) : null;
 
     return (
         <li
             className={`singleConversationShortcut${isSelected ? ' active' : ''}${hasUnread ? ' unread' : ''}`}
             data-chatroom-id={chatRoom.id}
-            onClick={() => onSelect(chatRoom.id)}
         >
-            <ChatroomAvatar chatRoom={chatRoom} myId={myId}/>
-            <div className={`conversationName${hasUnread ? ' conversationName--unread' : ''}`}>
-                {chatRoom.name}
-            </div>
-            {hasUnread && (
-                <span className="conversationUnreadBadge" aria-label={`${unreadCount} unread messages`}>
-                    {unreadCount > 99 ? '99+' : unreadCount}
-                </span>
-            )}
-            <div className={'leaveChatroomBtn'} onClick={(e) => e.stopPropagation()}>
+            <Link
+                className="conversationLink"
+                to={getChatroomDestination(chatRoom.id)}
+                aria-current={isSelected ? 'page' : undefined}
+            >
+                <div aria-hidden="true"><ChatroomAvatar chatRoom={chatRoom} myId={myId}/></div>
+                <div className="conversationDetails">
+                    <div className={`conversationName${hasUnread ? ' conversationName--unread' : ''}`}>
+                        {chatRoom.name}
+                    </div>
+                    {lastSent && (
+                        <time className="conversationActivity" dateTime={lastSent.toISOString()}>
+                            {formatListTimestamp(lastSent, new Date())}
+                        </time>
+                    )}
+                </div>
+                {hasUnread && (
+                    <span className="conversationUnreadBadge" aria-label={`${unreadCount} unread messages`}>
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                )}
+            </Link>
+            <div className="leaveChatroomBtn">
                 <LeaveChatroomModal chatroom={chatRoom} onLeft={onLeft}/>
             </div>
         </li>
@@ -258,10 +271,6 @@ export const AllConversations: FC<AllConversationsProps> = ({selectedId, activit
         return match?.id ?? '';
     }, [chatRooms]);
 
-    const handleSelectConversation = useCallback((id: string) => {
-        navigate(getChatroomDestination(id));
-    }, [navigate]);
-
     const handleConversationLeft = useCallback((leftId: string) => {
         setChatRooms((prev) => prev.filter((chatRoom) => chatRoom.id !== leftId));
         if (selectedId === leftId) {
@@ -335,7 +344,6 @@ export const AllConversations: FC<AllConversationsProps> = ({selectedId, activit
                         myId={myId}
                         isSelected={chatRoom.id === selectedId}
                         unreadCount={unreadByRoom[chatRoom.id] ?? 0}
-                        onSelect={handleSelectConversation}
                         onLeft={handleConversationLeft}
                     />
                 ))}
