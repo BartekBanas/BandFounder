@@ -370,6 +370,23 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
         };
     }, [id, chatroomState, fetchOlderMessages, addParticipant, onConversationActivity, markCurrentChatRead]);
 
+    const fillThreadViewport = useCallback(() => {
+        const conversationElement = conversationRef.current;
+        if (
+            conversationElement &&
+            conversationElement.scrollHeight <= conversationElement.clientHeight &&
+            hasMoreRef.current &&
+            !loadingRef.current
+        ) {
+            shouldScrollToBottomRef.current = true;
+            void fetchOlderMessages();
+        }
+    }, [fetchOlderMessages]);
+
+    useEffect(() => {
+        fillThreadViewport();
+    }, [currentConversation, fillThreadViewport]);
+
     useEffect(() => {
         if (!id || chatroomState !== "ready") return;
 
@@ -383,24 +400,15 @@ export const SelectedConversation: FC<SelectedConversationProps> = ({id, onConve
             }
         };
 
-        const checkIfScrollable = () => {
-            if (
-                conversationElement.scrollHeight <= conversationElement.clientHeight &&
-                hasMoreRef.current &&
-                !loadingRef.current
-            ) {
-                shouldScrollToBottomRef.current = true;
-                void fetchOlderMessages();
-            }
-        };
-
         conversationElement.addEventListener("scroll", handleScroll);
-        checkIfScrollable();
+        const resizeObserver = new ResizeObserver(fillThreadViewport);
+        resizeObserver.observe(conversationElement);
 
         return () => {
             conversationElement.removeEventListener("scroll", handleScroll);
+            resizeObserver.disconnect();
         };
-    }, [id, chatroomState, fetchOlderMessages]);
+    }, [id, chatroomState, fetchOlderMessages, fillThreadViewport]);
 
     const handleSendMessage = useCallback(async (content: string) => {
         try {

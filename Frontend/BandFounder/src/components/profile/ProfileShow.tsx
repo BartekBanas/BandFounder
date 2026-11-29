@@ -37,11 +37,12 @@ import {createDirectChatroom, openDirectChatroomWithFallback} from "../../api/ch
 interface ProfileShowProps {
     username: string;
     isMyProfile: boolean;
+    children: React.ReactNode;
 }
 
 const ARTIST_POPOVER_HOVER_DELAY_MS = 300;
 
-const ProfileShow: React.FC<ProfileShowProps> = ({username, isMyProfile}) => {
+const ProfileShow: React.FC<ProfileShowProps> = ({username, isMyProfile, children}) => {
     const navigate = useNavigate();
     const [guid, setGuid] = useState<string | undefined>(undefined);
     const [account, setAccount] = useState<Account | undefined>(undefined);
@@ -207,7 +208,7 @@ const ProfileShow: React.FC<ProfileShowProps> = ({username, isMyProfile}) => {
                 />
             )}
 
-            <div className="profileTasteGrid">
+            <aside className="profileTasteGrid">
                 <section className="profile-card profile-taste-card custom-scrollbar">
                     <h3 className="profile-taste-card__title">Top Artists</h3>
                     <div className="profile-taste-card__tags">
@@ -290,7 +291,9 @@ const ProfileShow: React.FC<ProfileShowProps> = ({username, isMyProfile}) => {
                         </div>
                     )}
                 </section>
-            </div>
+            </aside>
+
+            <div className="profileListings">{children}</div>
 
             {isMyProfile && (
                 <Modal open={opened} onClose={close}>

@@ -3,20 +3,17 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    background-color: var(--card-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: 16px;
+    background-color: var(--background-default);
+    border-right: 1px solid var(--border-subtle);
     padding: 12px;
-    width: 30%;
-    min-width: 280px;
-    max-width: 420px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    min-width: 0;
     box-sizing: border-box;
-    overflow: hidden;
+    overflow: clip;
 }
 
 #chatroomListActions{
     display: flex;
+    flex-shrink: 0;
     align-items: flex-start;
     gap: 4px;
     margin: 4px 4px 12px;
@@ -39,6 +36,7 @@
     flex-direction: column;
     gap: 4px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     flex: 1;
     min-height: 0;
 }
@@ -137,10 +135,7 @@
 
 @media (max-width: 768px){
     #mainChatroomsList{
-        width: 100%;
-        min-width: 0;
-        max-width: none;
-        border-radius: 0;
+        border-right: 0;
     }
 
     #chatroomListActions input{

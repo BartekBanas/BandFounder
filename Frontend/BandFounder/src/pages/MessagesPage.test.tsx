@@ -24,9 +24,13 @@ vi.mock('../components/common/InteractiveUserAvatar', () => ({default: () => nul
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('opens a dated conversation and returns to the list', async () => {
+it('loads older messages when the thread fits and returns to the list', async () => {
     vi.stubGlobal('WebSocket', class {
         close() {}
+    });
+    vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        disconnect() {}
     });
     const today = new Date();
     const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 12);
@@ -42,10 +46,16 @@ it('opens a dated conversation and returns to the list', async () => {
     vi.mocked(getMyChatrooms).mockResolvedValue([room]);
     vi.mocked(getChatroom).mockResolvedValue(room);
     vi.mocked(getUnreadSummary).mockResolvedValue({rooms: [], totalUnread: 0});
-    vi.mocked(getMessagesFromChatroom).mockResolvedValue([
-        {id: 'new', senderId: 'person', sentDate: today.toISOString(), content: 'New message'},
-        {id: 'old', senderId: 'person', sentDate: yesterday.toISOString(), content: 'Old message'},
-    ]);
+    vi.mocked(getMessagesFromChatroom)
+        .mockResolvedValueOnce(Array.from({length: 10}, (_, index) => ({
+            id: `new-${index}`,
+            senderId: 'person',
+            sentDate: today.toISOString(),
+            content: `New message ${index + 1}`,
+        })))
+        .mockResolvedValueOnce([
+            {id: 'old', senderId: 'person', sentDate: yesterday.toISOString(), content: 'Old message'},
+        ]);
 
     const {container} = render(
         <MemoryRouter initialEntries={['/messages']}>

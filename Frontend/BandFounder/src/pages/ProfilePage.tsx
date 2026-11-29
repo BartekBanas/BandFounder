@@ -4,7 +4,6 @@ import ProfileShow from "../components/profile/ProfileShow";
 import '../styles/customScrollbar.css'
 import ListingsListPrivate from "../components/listing/listingOwner/listingsListPrivate";
 import ListingsListProfilePublic from "../components/listing/listingProfilePublic/listingsListProfilePublic";
-import './styles/profilePage.css'
 import {getAccount, getAccountByUsername} from "../api/account";
 import {getUserId} from "../hooks/authentication";
 import {AppLoader} from "../components/common/AppLoader";
@@ -70,14 +69,13 @@ export const ProfilePage: FC<ProfilePageProps> = () => {
 
     return (
         <div id='main' className={'custom-scrollbar'}>
-            <ProfileShow username={username ?? "Unknown"} isMyProfile={isMyProfile}/>
-            <div className={'profilePageListings'}>
+            <ProfileShow username={username ?? "Unknown"} isMyProfile={isMyProfile}>
                 {isMyProfile ? (
                     <ListingsListPrivate/>
                 ) : (
                     <ListingsListProfilePublic profileUsername={`${username}`}/>
                 )}
-            </div>
+            </ProfileShow>
         </div>
     );
 };
