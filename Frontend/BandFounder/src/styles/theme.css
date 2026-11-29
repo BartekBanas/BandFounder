@@ -12,9 +12,10 @@
     }
 }
 
-/* Feed and profile share column edges, so reserve the scrollbar even when the page is short. */
+/* Keep feed and profile aligned on short pages and let MUI replace the
+   scrollbar with padding when a modal locks scrolling. */
 html:has(#mainContainer, .profileMain) {
-    scrollbar-gutter: stable;
+    overflow-y: scroll;
 }
 
 body {
