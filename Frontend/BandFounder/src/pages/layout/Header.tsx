@@ -78,7 +78,7 @@ export const Header: FC = () => {
             <CssBaseline/>
             <Box id="mainHeader">
                 <AppBar position="static" color="transparent" elevation={0} sx={{background: 'transparent'}}>
-                    <Toolbar disableGutters sx={{minHeight: '80px'}}>
+                    <Toolbar disableGutters sx={{minHeight: 'var(--header-height)'}}>
                         <div className="header-toolbar">
                             <div className="header-toolbar__left">
                                 <UtilityDrawer/>

@@ -1,3 +1,23 @@
+:root {
+    --header-height: 64px;
+    --page-gutter: 24px;
+    --rail-width: 300px;
+    --feed-max-width: 880px;
+    color-scheme: dark;
+}
+
+@media (max-width: 767px) {
+    :root {
+        --page-gutter: 16px;
+    }
+}
+
+/* Keep feed and profile aligned on short pages and let MUI replace the
+   scrollbar with padding when a modal locks scrolling. */
+html:has(#mainContainer, .profileMain) {
+    overflow-y: scroll;
+}
+
 body {
     background-color: var(--background-default);
     color: var(--text-primary);
@@ -10,6 +30,7 @@ button {
     -webkit-appearance: none;
     font-family: inherit;
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
 }
 
 button:focus {
@@ -17,7 +38,7 @@ button:focus {
 }
 
 button:focus-visible {
-    outline: 2px solid var(--accent-blue);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
 
@@ -39,4 +60,21 @@ button:focus-visible {
 .MuiBackdrop-root.MuiBackdrop-invisible {
     background-color: transparent !important;
     backdrop-filter: none;
+}
+
+@media (pointer: fine) {
+    html {
+        overscroll-behavior: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

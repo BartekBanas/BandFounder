@@ -1,10 +1,24 @@
 #messagesPage{
-    display: flex;
-    flex-direction: row;
-    justify-content: center;
-    align-items: stretch;
-    gap: 16px;
-    height: calc(100vh - 80px);
-    padding: 20px 16px;
-    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: clamp(280px, 22vw, 360px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: calc(100vh - var(--header-height));
+    height: calc(100dvh - var(--header-height));
+    overflow: clip;
+}
+
+/* Mobile: show one pane at a time. The list is shown until a conversation is opened,
+   then the conversation fills the screen and the back button returns to the list. */
+@media (max-width: 768px){
+    #messagesPage{
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #messagesPage:not(.has-selection) #mainSelectedConversation{
+        display: none;
+    }
+
+    #messagesPage.has-selection #mainChatroomsList{
+        display: none;
+    }
 }

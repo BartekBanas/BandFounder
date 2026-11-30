@@ -1,18 +1,18 @@
 #mainContainer {
     background-color: var(--background-default);
-    min-height: calc(100vh - 80px);
-    padding: 24px 20px 40px;
+    min-height: calc(100vh - var(--header-height));
 }
 
 .feed-layout {
     display: grid;
-    grid-template-columns: 280px 1fr;
+    grid-template-columns: var(--rail-width) minmax(0, var(--feed-max-width));
     grid-template-areas:
-        ". create"
+        "sidebar create"
         "sidebar main";
+    grid-template-rows: auto 1fr;
+    justify-content: center;
     gap: 24px;
-    max-width: 1200px;
-    margin: 0 auto;
+    padding: var(--page-gutter) var(--page-gutter) 40px;
     align-items: start;
 }
 
@@ -27,7 +27,7 @@
 .feed-sidebar {
     grid-area: sidebar;
     position: sticky;
-    top: 96px;
+    top: var(--page-gutter);
 }
 
 .feed-main {
@@ -40,7 +40,8 @@
 
 @media (max-width: 1023px) {
     .feed-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, var(--feed-max-width));
+        grid-template-rows: none;
         grid-template-areas:
             "sidebar"
             "create"
@@ -53,11 +54,8 @@
 }
 
 @media (max-width: 767px) {
-    #mainContainer {
-        padding: 16px 12px 32px;
-    }
-
     .feed-layout {
         gap: 16px;
+        padding-bottom: 32px;
     }
 }

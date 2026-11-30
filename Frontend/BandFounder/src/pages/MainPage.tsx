@@ -6,7 +6,6 @@ import ListingsFilters from "../components/listing/listingPublic/ListingsFilters
 import {useListingsFeed} from "../components/listing/listingPublic/useListingsFeed";
 import ListingTemplate from "../components/listing/listingTemplate/listingTemplate";
 import './styles/mainContainer.css'
-import '../styles/customScrollbar.css'
 
 export function MainPage() {
     const [loading, setLoading] = useState<boolean>(true);
@@ -36,11 +35,8 @@ export function MainPage() {
     }
 
     return (
-        <div id="mainContainer" className="custom-scrollbar">
+        <div id="mainContainer">
             <div className="feed-layout">
-                <div className="feed-create">
-                    <ListingTemplate onListingCreated={refetchListings}/>
-                </div>
                 <aside className="feed-sidebar">
                     <ListingsFilters
                         filters={filters}
@@ -48,6 +44,9 @@ export function MainPage() {
                         onReset={handleResetFilters}
                     />
                 </aside>
+                <div className="feed-create">
+                    <ListingTemplate onListingCreated={refetchListings}/>
+                </div>
                 <main className="feed-main">
                     <ListingsListPublic
                         listings={listings}

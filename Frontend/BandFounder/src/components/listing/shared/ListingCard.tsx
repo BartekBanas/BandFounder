@@ -9,7 +9,7 @@ interface ListingCardProps {
 
 const ListingCard: React.FC<ListingCardProps> = ({children, actions, className = ''}) => {
     return (
-        <div className={`listing-card ${actions ? 'listing-card--with-actions' : ''} ${className}`.trim()}>
+        <div className={`listing-card ${className}`.trim()}>
             {actions && <div className="listing-card__actions">{actions}</div>}
             {children}
         </div>
