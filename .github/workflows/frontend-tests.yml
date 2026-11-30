@@ -1,0 +1,28 @@
+name: Frontend tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-tests:
+    name: Frontend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Frontend/BandFounder
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: Frontend/BandFounder/package-lock.json
+
+      - run: npm ci
+      - run: npm test
