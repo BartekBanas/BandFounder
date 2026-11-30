@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Api.IntegrationTests.Infrastructure;
 using BandFounder.Application.Dtos.Backup;
+using BandFounder.Domain.Entities;
 using BandFounder.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,6 +83,94 @@ public class BackupEndpointTrustedMaintenanceTests : IntegrationTestBase
         var account = await dbContext.Accounts.SingleAsync(
             candidate => candidate.Email == "unverified@example.com");
         Assert.That(account.EmailVerifiedAt, Is.Null);
+    }
+
+    [Test]
+    public async Task BackupRoundTrip_PreservesSourcesForDifferentArtistsWithTheSameName()
+    {
+        const string manualArtistId = "artist-manual";
+        const string playlistArtistId = "artist-playlist";
+        const string playlistId = "37i9dQZF1DXcBWIGoYBM5M";
+        using (var scope = Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+            var account = new Account
+            {
+                Id = Guid.NewGuid(),
+                Name = "listener",
+                Email = "listener@example.com",
+                PasswordHash = "test-hash"
+            };
+            account.LinkedPlaylists.Add(new LinkedPlaylist
+            {
+                AccountId = account.Id,
+                SpotifyId = playlistId,
+                Name = "Road trip",
+                LinkedAt = DateTime.UtcNow
+            });
+            account.HoldArtist(new Artist { Id = manualArtistId, Name = "Echo" }, ArtistSource.Manual());
+            account.HoldArtist(
+                new Artist { Id = playlistArtistId, Name = "Echo" },
+                ArtistSource.FromLinkedPlaylist(playlistId));
+            dbContext.Accounts.Add(account);
+            await dbContext.SaveChangesAsync();
+        }
+
+        using var exportResponse = await Client.GetAsync("/api/backup");
+        Assert.That(exportResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var backup = await ReadJsonAsync<BackupDto>(exportResponse);
+        Assert.That(backup.Accounts.Single().ArtistLinks!.Select(link => link.ArtistId),
+            Is.EquivalentTo(new[] { manualArtistId, playlistArtistId }));
+
+        using var restoreScope = Services.CreateScope();
+        var restoreDb = restoreScope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+        await restoreDb.Accounts.ExecuteDeleteAsync();
+        await restoreDb.Artists.ExecuteDeleteAsync();
+
+        using var restoreResponse = await Client.PostAsJsonAsync("/api/backup", backup, JsonOptions);
+        Assert.That(restoreResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await restoreResponse.Content.ReadAsStringAsync());
+
+        var restored = await restoreDb.Accounts
+            .Include(account => account.LinkedPlaylists)
+            .Include(account => account.ArtistLinks).ThenInclude(link => link.Sources)
+            .Include(account => account.ArtistLinks).ThenInclude(link => link.Artist)
+            .SingleAsync();
+        var artistLinks = restored.ArtistLinks.ToDictionary(link => link.ArtistId);
+
+        Assert.That(restored.LinkedPlaylists.Single().SpotifyId, Is.EqualTo(playlistId));
+        Assert.That(artistLinks.Keys, Is.EquivalentTo(new[] { manualArtistId, playlistArtistId }));
+        Assert.That(artistLinks.Values.Select(link => link.Artist.Name), Is.All.EqualTo("Echo"));
+        Assert.That(artistLinks[manualArtistId].Sources.Single().ToSource(), Is.EqualTo(ArtistSource.Manual()));
+        Assert.That(artistLinks[playlistArtistId].Sources.Single().ToSource(),
+            Is.EqualTo(ArtistSource.FromLinkedPlaylist(playlistId)));
+    }
+
+    [Test]
+    public async Task RestoreBackup_WithoutArtistIds_ResolvesRepeatedLegacyNames()
+    {
+        using var restoreResponse = await Client.PostAsJsonAsync("/api/backup", new
+        {
+            accounts = new[]
+            {
+                new
+                {
+                    name = "listener",
+                    email = "listener@example.com",
+                    musicianRoles = Array.Empty<string>(),
+                    artists = new[] { "Echo", "Echo" }
+                }
+            },
+            artists = new[] { new { id = "artist-echo", name = "Echo", genres = Array.Empty<string>() } }
+        });
+        Assert.That(restoreResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await restoreResponse.Content.ReadAsStringAsync());
+
+        using var scope = Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+        var link = await dbContext.AccountArtists.Include(link => link.Sources).SingleAsync();
+        Assert.That(link.ArtistId, Is.EqualTo("artist-echo"));
+        Assert.That(link.Sources.Single().ToSource(), Is.EqualTo(ArtistSource.Manual()));
     }
 
     private Task<HttpResponseMessage> RestoreAccountAsync(

@@ -9,6 +9,9 @@ public sealed record ArtistData(string? Id, string Name)
 
     public int Popularity { get; init; }
 
+    /// <summary>Allows a name match when a supplied ID is absent from the catalog.</summary>
+    public bool AllowNameFallback { get; init; } = true;
+
     /// <summary>The bare Spotify artist id. Accepts a raw id or a <c>spotify:artist:</c> URI. Null when no id was given.</summary>
     public string? SpotifyId => string.IsNullOrWhiteSpace(Id)
         ? null

@@ -116,11 +116,12 @@ public class BackupController : Controller
                 .Select(artist => new ArtistData(artist.Id, artist.Name)
                 {
                     Genres = artist.Genres ?? [],
-                    Popularity = artist.Popularity
+                    Popularity = artist.Popularity,
+                    AllowNameFallback = false
                 })
                 .ToList());
 
-        // Accounts are restored next and look artists up by name, so these must be saved first.
+        // Save the catalog before resolving account artist links.
         await _artistRepository.SaveChangesAsync();
 
         return results.Where(result => result.GenresAdded).Select(result => result.Artist.Id).ToHashSet();
@@ -173,12 +174,14 @@ public class BackupController : Controller
                 }
             };
             
-            var artists = (await _artistRepository.GetOrCreateAsync(
-                AccountBackupRestore.ArtistNamesToRestore(accountBackup))).ToList();
-            AccountBackupRestore.ApplyMusicProfile(
-                account,
-                accountBackup,
-                artists.ToDictionary(artist => artist.Name));
+            var artistLinks = AccountBackupRestore.ArtistLinksToRestore(accountBackup).ToList();
+            var artistData = artistLinks.Select(link => new ArtistData(link.ArtistId, link.Name)
+            {
+                AllowNameFallback = false
+            }).ToList();
+            var (artists, _) = await _artistRepository.ResolveManyAsync(artistData);
+            await _artistRepository.SaveChangesAsync();
+            AccountBackupRestore.ApplyMusicProfile(account, accountBackup, artistLinks.Zip(artists));
             
             // Restoring account's musician roles
             foreach (var musicianRole in accountBackup.MusicianRoles)

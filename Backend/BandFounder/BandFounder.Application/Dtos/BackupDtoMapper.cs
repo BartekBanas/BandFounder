@@ -31,6 +31,7 @@ public static class BackupDtoMapper
             Artists = account.HeldArtists().Select(artist => artist.Name).ToList(),
             ArtistLinks = account.ArtistLinks.Select(link => new AccountArtistBackup
             {
+                ArtistId = link.ArtistId,
                 Name = link.Artist.Name,
                 Sources = link.Sources.Select(source => new ArtistSourceBackup
                 {

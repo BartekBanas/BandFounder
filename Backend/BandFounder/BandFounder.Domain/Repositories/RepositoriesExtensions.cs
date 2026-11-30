@@ -93,7 +93,7 @@ public static class RepositoriesExtensions
     }
 
     /// <summary>
-    /// Matches each input to an existing artist (by Spotify id, then by name) or adds a new one,
+    /// Matches each input by ID, then by name if allowed, or adds a new artist,
     /// using a single query for the whole batch. Returns artists in input order and the set of preexisting artists. Does not save.
     /// Matching is against the catalog as loaded, so a rename done later by <see cref="Artist.Enrich"/>
     /// does not affect which artist a later input in the same batch resolves to.
@@ -112,7 +112,11 @@ public static class RepositoriesExtensions
         }
 
         var spotifyIds = artistData.Select(data => data.SpotifyId).OfType<string>().Distinct().ToList();
-        var names = artistData.Select(data => data.Name).Distinct().ToList();
+        var names = artistData
+            .Where(data => data.SpotifyId is null || data.AllowNameFallback)
+            .Select(data => data.Name)
+            .Distinct()
+            .ToList();
         var known = (await artistRepository.GetAsync(
                 artist => spotifyIds.Contains(artist.Id) || names.Contains(artist.Name),
                 includeProperties: nameof(Artist.Genres)))
@@ -123,15 +127,18 @@ public static class RepositoriesExtensions
         var artists = new List<Artist>(artistData.Count);
         foreach (var data in artistData)
         {
-            var artist = (data.SpotifyId is { } id ? byId.GetValueOrDefault(id) : null)
-                         ?? byName.GetValueOrDefault(data.Name);
+            var spotifyId = data.SpotifyId;
+            var artist = (spotifyId is not null ? byId.GetValueOrDefault(spotifyId) : null)
+                         ?? (spotifyId is null || data.AllowNameFallback
+                             ? byName.GetValueOrDefault(data.Name)
+                             : null);
 
             if (artist is null)
             {
-                artist = new Artist { Id = data.SpotifyId ?? Guid.NewGuid().ToString(), Name = data.Name };
+                artist = new Artist { Id = spotifyId ?? Guid.NewGuid().ToString(), Name = data.Name };
                 await artistRepository.CreateAsync(artist);
                 byId.Add(artist.Id, artist);
-                byName.Add(artist.Name, artist);
+                byName.TryAdd(artist.Name, artist);
             }
 
             artists.Add(artist);

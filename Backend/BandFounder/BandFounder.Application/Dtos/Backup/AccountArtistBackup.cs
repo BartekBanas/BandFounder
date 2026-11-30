@@ -4,6 +4,7 @@ namespace BandFounder.Application.Dtos.Backup;
 
 public class AccountArtistBackup
 {
+    public string? ArtistId { get; init; }
     public required string Name { get; init; }
     public List<ArtistSourceBackup> Sources { get; init; } = [];
 }

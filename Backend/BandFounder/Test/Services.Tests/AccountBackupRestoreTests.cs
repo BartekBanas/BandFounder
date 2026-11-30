@@ -28,7 +28,8 @@ public class AccountBackupRestoreTests
         Assert.That(backup.LinkedPlaylists![0].SpotifyId, Is.EqualTo("playlist-1"));
         Assert.That(backup.LinkedPlaylists[0].Name, Is.EqualTo("Road trip"));
         Assert.That(backup.ArtistLinks, Has.Count.EqualTo(1));
-        Assert.That(backup.ArtistLinks![0].Name, Is.EqualTo("Radiohead"));
+        Assert.That(backup.ArtistLinks![0].ArtistId, Is.EqualTo(artist.Id));
+        Assert.That(backup.ArtistLinks[0].Name, Is.EqualTo("Radiohead"));
         Assert.That(backup.ArtistLinks[0].Sources.Select(source => source.ToSource()),
             Is.EquivalentTo(new[]
             {
@@ -67,7 +68,7 @@ public class AccountBackupRestoreTests
         AccountBackupRestore.ApplyMusicProfile(
             account,
             backup,
-            new Dictionary<string, Artist> { ["Radiohead"] = artist });
+            AccountBackupRestore.ArtistLinksToRestore(backup).Zip(new[] { artist }));
 
         Assert.That(account.LinkedPlaylists, Is.Empty);
         Assert.That(account.Artists, Has.Count.EqualTo(1));
@@ -115,7 +116,7 @@ public class AccountBackupRestoreTests
         AccountBackupRestore.ApplyMusicProfile(
             account,
             backup,
-            new Dictionary<string, Artist> { ["Radiohead"] = artist });
+            AccountBackupRestore.ArtistLinksToRestore(backup).Zip(new[] { artist }));
 
         Assert.That(account.LinkedPlaylists, Has.Count.EqualTo(1));
         Assert.That(account.LinkedPlaylists[0].SpotifyId, Is.EqualTo("playlist-1"));
@@ -130,7 +131,7 @@ public class AccountBackupRestoreTests
     }
 
     [Test]
-    public void ArtistNamesToRestore_PrefersArtistLinksWhenPresent()
+    public void ArtistLinksToRestore_PrefersArtistLinksWhenPresent()
     {
         var backup = new AccountBackup
         {
@@ -140,7 +141,8 @@ public class AccountBackupRestoreTests
             ArtistLinks = [new AccountArtistBackup { Name = "Radiohead" }]
         };
 
-        Assert.That(AccountBackupRestore.ArtistNamesToRestore(backup), Is.EqualTo(new[] { "Radiohead" }));
+        Assert.That(AccountBackupRestore.ArtistLinksToRestore(backup).Select(link => link.Name),
+            Is.EqualTo(new[] { "Radiohead" }));
     }
 
     private static Account CreateAccount()

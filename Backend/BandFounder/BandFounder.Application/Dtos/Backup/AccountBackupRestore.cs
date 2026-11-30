@@ -7,7 +7,7 @@ public static class AccountBackupRestore
     public static void ApplyMusicProfile(
         Account account,
         AccountBackup backup,
-        IReadOnlyDictionary<string, Artist> artistsByName)
+        IEnumerable<(AccountArtistBackup Link, Artist Artist)> artistLinks)
     {
         foreach (var playlist in backup.LinkedPlaylists ?? [])
         {
@@ -20,9 +20,8 @@ public static class AccountBackupRestore
             });
         }
 
-        foreach (var link in LinksToRestore(backup))
+        foreach (var (link, artist) in artistLinks)
         {
-            var artist = artistsByName[link.Name];
             foreach (var source in link.Sources)
             {
                 account.HoldArtist(artist, source.ToSource());
@@ -30,12 +29,7 @@ public static class AccountBackupRestore
         }
     }
 
-    public static IEnumerable<string> ArtistNamesToRestore(AccountBackup backup)
-    {
-        return LinksToRestore(backup).Select(link => link.Name);
-    }
-
-    private static IEnumerable<AccountArtistBackup> LinksToRestore(AccountBackup backup)
+    public static IEnumerable<AccountArtistBackup> ArtistLinksToRestore(AccountBackup backup)
     {
         if (backup.ArtistLinks is { Count: > 0 })
         {
@@ -45,6 +39,7 @@ public static class AccountBackupRestore
                     ? link
                     : new AccountArtistBackup
                     {
+                        ArtistId = link.ArtistId,
                         Name = link.Name,
                         Sources = [new ArtistSourceBackup { Kind = ArtistSourceKind.Manual }]
                     };
