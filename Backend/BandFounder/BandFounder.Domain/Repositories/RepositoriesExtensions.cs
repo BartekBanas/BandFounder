@@ -4,6 +4,8 @@ namespace BandFounder.Domain.Repositories;
 
 public static class RepositoriesExtensions
 {
+    public sealed record ArtistUpsertResult(Artist Artist, bool GenresAdded);
+
     public static async Task<Genre> GetOrCreateAsync(this IRepository<Genre> repository, string genreName)
     {
         // Validate input: check if it's null, empty or contains only white spaces
@@ -92,11 +94,11 @@ public static class RepositoriesExtensions
 
     /// <summary>
     /// Matches each input to an existing artist (by Spotify id, then by name) or adds a new one,
-    /// using a single query for the whole batch. Returns artists in input order. Does not save.
+    /// using a single query for the whole batch. Returns artists in input order and the set of preexisting artists. Does not save.
     /// Matching is against the catalog as loaded, so a rename done later by <see cref="Artist.Enrich"/>
     /// does not affect which artist a later input in the same batch resolves to.
     /// </summary>
-    public static async Task<List<Artist>> ResolveManyAsync(
+    public static async Task<(List<Artist> Artists, HashSet<Artist> ExistingArtists)> ResolveManyAsync(
         this IRepository<Artist> artistRepository, IReadOnlyList<ArtistData> artistData)
     {
         if (artistData.Any(data => string.IsNullOrWhiteSpace(data.Name)))
@@ -106,7 +108,7 @@ public static class RepositoriesExtensions
 
         if (artistData.Count == 0)
         {
-            return [];
+            return ([], []);
         }
 
         var spotifyIds = artistData.Select(data => data.SpotifyId).OfType<string>().Distinct().ToList();
@@ -135,19 +137,19 @@ public static class RepositoriesExtensions
             artists.Add(artist);
         }
 
-        return artists;
+        return (artists, known.ToHashSet());
     }
 
     /// <summary>
     /// Resolves the artists, then fills in popularity and genres that are still missing. Existing values are kept.
-    /// Does not save. Returns artists in input order.
+    /// Returns results in input order and reports genre additions to preexisting artists. Does not save.
     /// </summary>
-    public static async Task<List<Artist>> GetOrCreateManyAsync(
+    public static async Task<List<ArtistUpsertResult>> GetOrCreateManyAsync(
         this IRepository<Artist> artistRepository,
         IRepository<Genre> genreRepository,
         IReadOnlyList<ArtistData> artistData)
     {
-        var artists = await artistRepository.ResolveManyAsync(artistData);
+        var (artists, existingArtists) = await artistRepository.ResolveManyAsync(artistData);
         var pairs = artists.Zip(artistData, (artist, data) => (Artist: artist, Data: data)).ToList();
 
         // Decided before enriching, so the first input for an artist is the one that supplies its genres.
@@ -162,12 +164,17 @@ public static class RepositoriesExtensions
             artist.Enrich(data.Name, data.Popularity);
         }
 
+        var enrichedArtists = new HashSet<Artist>();
         foreach (var (artist, data) in needingGenres)
         {
             artist.Genres.AddRange(data.Genres.Select(genre => genres[NormalizeName(genre)]).Distinct());
+            if (artist.Genres.Count > 0 && existingArtists.Contains(artist))
+            {
+                enrichedArtists.Add(artist);
+            }
         }
 
-        return artists;
+        return artists.Select(artist => new ArtistUpsertResult(artist, enrichedArtists.Contains(artist))).ToList();
     }
 
     public static async Task<Artist> GetOrCreateAsync(this IRepository<Artist> artistRepository, string artistName)
@@ -178,7 +185,7 @@ public static class RepositoriesExtensions
     public static async Task<IEnumerable<Artist>> GetOrCreateAsync(this IRepository<Artist> artistRepository,
         IEnumerable<string> artistNames)
     {
-        var artists = await artistRepository.ResolveManyAsync(
+        var (artists, _) = await artistRepository.ResolveManyAsync(
             artistNames.Select(name => new ArtistData(null, name)).ToList());
         await artistRepository.SaveChangesAsync();
 

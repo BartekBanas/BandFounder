@@ -159,4 +159,3 @@ describe("unlinkPublicPlaylist", () => {
         await expect(unlinkPublicPlaylist(PLAYLIST_ID)).rejects.toThrow();
     });
 });
-

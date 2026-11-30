@@ -59,7 +59,8 @@ public class SpotifyPlaylistLinkService(
     IRepository<Account> accountRepository,
     IRepository<Artist> artistRepository,
     IRepository<Genre> genreRepository,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IMusicProfileProvider musicProfileProvider)
     : ISpotifyPlaylistLinkService
 {
     private static readonly string[] AccountIncludes =
@@ -109,10 +110,18 @@ public class SpotifyPlaylistLinkService(
         var spotifyArtists = await LoadSpotifyArtistsAsync(uniqueArtists.Select(artist => artist.Id).ToList());
 
         SpotifyPlaylistLinkResult? result = null;
+        IReadOnlyCollection<string> enrichedArtistIds = [];
         await unitOfWork.ExecuteSerializableTransactionAsync(async () =>
         {
-            result = await PersistLinkedPlaylistAsync(accountId, playlist, uniqueArtists, spotifyArtists);
+            (result, enrichedArtistIds) = await PersistLinkedPlaylistAsync(
+                accountId, playlist, uniqueArtists, spotifyArtists);
         });
+
+        if (result is SpotifyPlaylistLinkResult.Linked)
+        {
+            musicProfileProvider.Invalidate(accountId);
+            await musicProfileProvider.InvalidateForArtistsAsync(enrichedArtistIds);
+        }
 
         return result!;
     }
@@ -126,10 +135,11 @@ public class SpotifyPlaylistLinkService(
         }
 
         await accountRepository.SaveChangesAsync();
+        musicProfileProvider.Invalidate(accountId);
         return true;
     }
 
-    private async Task<SpotifyPlaylistLinkResult> PersistLinkedPlaylistAsync(
+    private async Task<(SpotifyPlaylistLinkResult Result, IReadOnlyCollection<string> EnrichedArtistIds)> PersistLinkedPlaylistAsync(
         Guid accountId,
         SpotifyPlaylistRead playlist,
         IReadOnlyList<SpotifyPlaylistArtist> uniqueArtists,
@@ -139,10 +149,10 @@ public class SpotifyPlaylistLinkService(
         var reject = RejectIfCannotLink(account, playlist.SpotifyId);
         if (reject is not null)
         {
-            return reject;
+            return (reject, []);
         }
 
-        var artistEntities = await artistRepository.GetOrCreateManyAsync(
+        var results = await artistRepository.GetOrCreateManyAsync(
             genreRepository,
             uniqueArtists.Select(artist => ToArtistData(artist, spotifyArtists.GetValueOrDefault(artist.Id))).ToList());
 
@@ -157,16 +167,18 @@ public class SpotifyPlaylistLinkService(
 
         var source = ArtistSource.FromLinkedPlaylist(playlist.SpotifyId);
         var newArtistCount = 0;
-        foreach (var artist in artistEntities)
+        foreach (var result in results)
         {
-            if (account.HoldArtist(artist, source))
+            if (account.HoldArtist(result.Artist, source))
             {
                 newArtistCount++;
             }
         }
 
         await accountRepository.SaveChangesAsync();
-        return new SpotifyPlaylistLinkResult.Linked(playlist.Name, newArtistCount, playlist.TruncatedAtTrackCap);
+        return (
+            new SpotifyPlaylistLinkResult.Linked(playlist.Name, newArtistCount, playlist.TruncatedAtTrackCap),
+            results.Where(result => result.GenresAdded).Select(result => result.Artist.Id).ToHashSet());
     }
 
     /// <summary>Prefers the full Spotify profile. Falls back to the name listed on the playlist.</summary>

@@ -31,7 +31,9 @@ public class SpotifyConnectionService(
     IRepository<Artist> artistRepository,
     IRepository<Account> accountRepository,
     IRepository<Genre> genreRepository,
-    ISpotifyAppCredentialsService spotifyAppCredentialsService)
+    ISpotifyAppCredentialsService spotifyAppCredentialsService,
+    IMusicProfileProvider musicProfileProvider,
+    IUnitOfWork unitOfWork)
     : ISpotifyConnectionService
 {
     public async Task LinkAccountToSpotify(SpotifyConnectionDto dto, Guid userId)
@@ -171,36 +173,44 @@ public class SpotifyConnectionService(
     public async Task<List<SpotifyArtistDto>> SaveRelevantArtists(Guid userId)
     {
         var userArtists = await RetrieveSpotifyUsersArtistsAsync(userId);
-        var account = await accountRepository.GetOneRequiredAsync(key: userId,
-            keyPropertyName: nameof(Account.Id),
-            includeProperties:
-            [
-                nameof(Account.Artists),
-                nameof(Account.ArtistLinks),
-                "ArtistLinks.Sources"
-            ]);
-
-        var artistEntities = await artistRepository.GetOrCreateManyAsync(
-            genreRepository,
-            userArtists
-                .Select(artist => new ArtistData(artist.Id, artist.Name)
-                {
-                    Genres = artist.Genres,
-                    Popularity = artist.Popularity
-                })
-                .ToList());
-
-        var savedArtists = new List<SpotifyArtistDto>();
-
-        foreach (var (artistDto, artistEntity) in userArtists.Zip(artistEntities))
+        var artistData = userArtists.Select(artist => new ArtistData(artist.Id, artist.Name)
         {
-            if (account.HoldArtist(artistEntity, ArtistSource.SpotifySignIn()))
+            Genres = artist.Genres,
+            Popularity = artist.Popularity
+        }).ToList();
+        var savedArtists = new List<SpotifyArtistDto>();
+        var enrichedArtistIds = new HashSet<string>();
+
+        await unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            var account = await accountRepository.GetOneRequiredAsync(
+                key: userId,
+                keyPropertyName: nameof(Account.Id),
+                includeProperties: [nameof(Account.Artists), nameof(Account.ArtistLinks), "ArtistLinks.Sources"]);
+            var results = await artistRepository.GetOrCreateManyAsync(genreRepository, artistData);
+
+            foreach (var (artistDto, result) in userArtists.Zip(results))
             {
-                savedArtists.Add(artistDto);
+                if (result.GenresAdded)
+                {
+                    enrichedArtistIds.Add(result.Artist.Id);
+                }
+
+                if (account.HoldArtist(result.Artist, ArtistSource.SpotifySignIn()))
+                {
+                    savedArtists.Add(artistDto);
+                }
             }
+
+            await accountRepository.SaveChangesAsync();
+        });
+
+        musicProfileProvider.Invalidate(userId);
+        if (enrichedArtistIds.Count > 0)
+        {
+            await musicProfileProvider.InvalidateForArtistsAsync(enrichedArtistIds);
         }
 
-        await accountRepository.SaveChangesAsync();
         return savedArtists;
     }
 

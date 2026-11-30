@@ -10,7 +10,7 @@ import {
     mantineInformationNotification,
     mantineSuccessNotification
 } from "../components/common/mantineNotification";
-import {Account, PasswordResetInfo} from "../types/Account";
+import type {Account, AccountSettings, PasswordResetInfo} from "../types/Account";
 import {commonTaste} from "../types/CommonTaste";
 
 export async function registerAccount(name: string, email: string, password: string) {
@@ -100,6 +100,59 @@ export async function getPublicProfilePicture(accountId: string): Promise<string
     return URL.createObjectURL(await response.blob());
 }
 
+export async function confirmEmailVerification(token: string): Promise<void> {
+    const response = await fetch(`${API_URL}/accounts/email-verification/confirm`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({token}),
+    });
+
+    if (!response.ok) {
+        throw new Error(await response.text() || 'Failed to verify email');
+    }
+}
+
+export interface EmailVerificationResendResult {
+    resendAvailableAt: string | null;
+}
+
+export class EmailVerificationResendError extends Error {
+    constructor(message: string, public readonly resendAvailableAt: string | null) {
+        super(message);
+        this.name = 'EmailVerificationResendError';
+    }
+}
+
+export async function resendEmailVerification(): Promise<EmailVerificationResendResult> {
+    const response = await fetch(`${API_URL}/accounts/email-verification/resend`, {
+        method: 'POST',
+        headers: authorizedHeaders()
+    });
+
+    if (!response.ok) {
+        if (response.status === 429) {
+            const result = await response.json().catch(() => null) as EmailVerificationResendResult | null;
+            const retryAfter = response.headers.get('Retry-After');
+            const retryAfterSeconds = retryAfter === null ? NaN : Number(retryAfter);
+            const retryAt = Number.isFinite(retryAfterSeconds)
+                ? Date.now() + retryAfterSeconds * 1000
+                : Date.parse(retryAfter ?? '');
+            const resendAvailableAt = result?.resendAvailableAt ??
+                (Number.isFinite(retryAt) ? new Date(retryAt).toISOString() : null);
+            throw new EmailVerificationResendError(
+                'Please wait before requesting another verification email.',
+                resendAvailableAt
+            );
+        }
+
+        throw new Error(await response.text() || 'Failed to resend verification email');
+    }
+
+    return await response.json() as EmailVerificationResendResult;
+}
+
 export async function completePasswordReset(token: string, newPassword: string): Promise<void> {
     const response = await fetch(`${API_URL}/accounts/password-reset/complete`, {
         method: 'POST',
@@ -117,7 +170,7 @@ export async function completePasswordReset(token: string, newPassword: string):
     }
 }
 
-export async function getMyAccount(): Promise<Account> {
+export async function getMyAccount(): Promise<AccountSettings> {
     const response = await fetch(`${API_URL}/accounts/me`, {
         method: 'GET',
         headers: authorizedHeaders()
@@ -128,7 +181,7 @@ export async function getMyAccount(): Promise<Account> {
         throw new Error('Failed to fetch account details');
     }
 
-    const account: Account = await response.json();
+    const account: AccountSettings = await response.json();
     return account;
 }
 
@@ -180,7 +233,7 @@ export async function updateMyAccount(
     email: string | null,
     emailOnNewMessage?: boolean,
     emailUnreadDelayMinutes?: number
-): Promise<Account> {
+): Promise<AccountSettings> {
     const requestBody: {
         name?: string;
         password?: string;
@@ -305,7 +358,7 @@ export async function getUser(guid: string): Promise<Account> {
 }
 
 export async function getAccountByUsername(username: string): Promise<Account> {
-    const response = await fetch(`${API_URL}/accounts?username=${username}`, {
+    const response = await fetch(`${API_URL}/accounts?username=${encodeURIComponent(username)}`, {
         method: 'GET',
         headers: authorizedHeaders()
     });
@@ -339,11 +392,18 @@ export async function getTopGenres(guid: string, genresToReturn: number = 10): P
 }
 
 const avatarCache = new Map<string, Promise<string | null>>();
+const avatarChanges = new EventTarget();
+
+export function subscribeToProfilePicture(accountId: string, onChange: () => void): () => void {
+    avatarChanges.addEventListener(accountId, onChange);
+    return () => avatarChanges.removeEventListener(accountId, onChange);
+}
 
 export function invalidateProfilePicture(accountId: string): void {
     // Drop the cache entry so the next fetch gets a fresh image.
     // Do not revoke the blob URL: other mounted avatars may still reference it.
     avatarCache.delete(accountId);
+    avatarChanges.dispatchEvent(new Event(accountId));
 }
 
 export async function uploadProfilePicture(file: File): Promise<void> {

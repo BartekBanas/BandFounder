@@ -2,7 +2,6 @@ import {useEffect, useState} from "react";
 import ProfileShow from "../components/profile/ProfileShow";
 import ListingsListPrivate from "../components/listing/listingOwner/listingsListPrivate";
 import '../styles/customScrollbar.css'
-import './styles/profilePage.css';
 import {getAccount} from "../api/account";
 import {getUserId} from "../hooks/authentication";
 
@@ -22,12 +21,9 @@ export const ProfilePageOwner = () => {
 
     return (
         <div id='main'>
-
-            <ProfileShow username={username} isMyProfile={true}/>
-            <div className={'profilePageListings'}>
+            <ProfileShow username={username} isMyProfile={true}>
                 <ListingsListPrivate/>
-            </div>
-
+            </ProfileShow>
         </div>
     );
 };

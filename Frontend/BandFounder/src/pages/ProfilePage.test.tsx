@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import {render, screen, waitFor} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
@@ -23,8 +24,8 @@ vi.mock('../components/common/AppLoader', () => ({
 }));
 
 vi.mock('../components/profile/ProfileShow', () => ({
-    default: ({isMyProfile}: {isMyProfile: boolean}) => (
-        <div data-testid="profile-show">{isMyProfile ? 'own' : 'other'}</div>
+    default: ({isMyProfile, children}: {isMyProfile: boolean; children: ReactNode}) => (
+        <div data-testid="profile-show">{isMyProfile ? 'own' : 'other'}{children}</div>
     ),
 }));
 

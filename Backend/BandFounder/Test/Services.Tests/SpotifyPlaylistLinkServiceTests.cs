@@ -25,6 +25,7 @@ public class SpotifyPlaylistLinkServiceTests
     private IRepository<Artist> _artistRepository;
     private IRepository<Genre> _genreRepository;
     private IUnitOfWork _unitOfWork;
+    private IMusicProfileProvider _musicProfileProvider;
     private List<Artist> _artistCatalog;
     private List<Genre> _genreCatalog;
     private SpotifyPlaylistLinkService _service;
@@ -41,6 +42,7 @@ public class SpotifyPlaylistLinkServiceTests
         _artistRepository = Substitute.For<IRepository<Artist>>();
         _genreRepository = Substitute.For<IRepository<Genre>>();
         _unitOfWork = Substitute.For<IUnitOfWork>();
+        _musicProfileProvider = Substitute.For<IMusicProfileProvider>();
         _artistCatalog = [];
         _genreCatalog = [];
         _accountId = Guid.NewGuid();
@@ -77,7 +79,8 @@ public class SpotifyPlaylistLinkServiceTests
             _accountRepository,
             _artistRepository,
             _genreRepository,
-            _unitOfWork);
+            _unitOfWork,
+            _musicProfileProvider);
     }
 
     [Test]
@@ -119,6 +122,23 @@ public class SpotifyPlaylistLinkServiceTests
             Arg.Is<string[]>(includes =>
                 includes.Contains("ArtistLinks.Sources")
                 && includes.Contains(nameof(Account.LinkedPlaylists))));
+    }
+
+    [Test]
+    public async Task LinkAsync_InvalidatesProfilesForAnExistingArtistThatGainsGenres()
+    {
+        _artistCatalog.Add(new Artist { Id = "artist-1", Name = "Shared" });
+        ReadReturns(Playlist(
+            artists: [new SpotifyPlaylistArtist { Id = "artist-1", Name = "Shared" }],
+            trackCount: 1));
+        _spotifyClient.GetArtistsByIdsAsync("token", Arg.Any<IReadOnlyList<string>>())
+            .Returns([new SpotifyArtistDto { Id = "artist-1", Name = "Shared", Genres = ["Rock"] }]);
+
+        await _service.LinkAsync(_accountId, PlaylistInput);
+
+        _musicProfileProvider.Received(1).Invalidate(_accountId);
+        await _musicProfileProvider.Received(1).InvalidateForArtistsAsync(
+            Arg.Is<IReadOnlyCollection<string>>(ids => ids.SequenceEqual(new[] { "artist-1" })));
     }
 
     [Test]
@@ -302,6 +322,8 @@ public class SpotifyPlaylistLinkServiceTests
         await _artistRepository.Received(1).CreateAsync(Arg.Any<Artist>());
         await _unitOfWork.Received(1)
             .ExecuteSerializableTransactionAsync(Arg.Any<Func<Task>>());
+        _musicProfileProvider.DidNotReceive().Invalidate(Arg.Any<Guid>());
+        await _musicProfileProvider.DidNotReceive().InvalidateForArtistsAsync(Arg.Any<IReadOnlyCollection<string>>());
     }
 
     [Test]
@@ -346,6 +368,7 @@ public class SpotifyPlaylistLinkServiceTests
         Assert.That(_account.ArtistLinks[0].Sources.Select(source => source.ToSource()),
             Is.EquivalentTo(new[] { ArtistSource.Manual() }));
         await _accountRepository.Received(1).SaveChangesAsync();
+        _musicProfileProvider.Received(1).Invalidate(_accountId);
         await _spotifyClient.DidNotReceive()
             .GetArtistsByIdsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>());
     }

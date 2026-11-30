@@ -1,3 +1,4 @@
+using BandFounder.Api.Filters;
 using BandFounder.Application.Dtos;
 using BandFounder.Application.Dtos.Backup;
 using BandFounder.Application.Dtos.Listings;
@@ -10,6 +11,7 @@ namespace BandFounder.Api.Controllers;
 
 [ApiController]
 [Route("api/backup")]
+[TypeFilter(typeof(TrustedBackupMaintenanceFilter))]
 public class BackupController : Controller
 {
     private readonly IAccountService _accountService;
@@ -19,10 +21,13 @@ public class BackupController : Controller
     private readonly IRepository<MusicianRole> _musicianRoleRepository;
     private readonly IListingService _listingService;
     private readonly IHashingService _hashingService;
+    private readonly IMusicProfileProvider _musicProfileProvider;
+    private readonly IUnitOfWork _unitOfWork;
 
     public BackupController(IAccountService accountService, IRepository<Artist> artistRepository, 
         IRepository<Genre> genreRepository, IRepository<Account> accountRepository, IHashingService hashingService, 
-        IRepository<MusicianRole> musicianRoleRepository, IListingService listingService)
+        IRepository<MusicianRole> musicianRoleRepository, IListingService listingService,
+        IMusicProfileProvider musicProfileProvider, IUnitOfWork unitOfWork)
     {
         _accountService = accountService;
         _artistRepository = artistRepository;
@@ -31,6 +36,8 @@ public class BackupController : Controller
         _hashingService = hashingService;
         _musicianRoleRepository = musicianRoleRepository;
         _listingService = listingService;
+        _musicProfileProvider = musicProfileProvider;
+        _unitOfWork = unitOfWork;
     }
 
     [HttpGet]
@@ -87,17 +94,23 @@ public class BackupController : Controller
     [HttpPost]
     public async Task<IActionResult> RestoreBackup([FromBody] BackupDto backupDto)
     {
-        await RestoreArtists(backupDto.Artists);
-        await RestoreAccounts(backupDto.Accounts);
+        IReadOnlyCollection<string> enrichedArtistIds = [];
 
-        await _accountRepository.SaveChangesAsync();
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            enrichedArtistIds = await RestoreArtists(backupDto.Artists);
+            await RestoreAccounts(backupDto.Accounts);
+            await _accountRepository.SaveChangesAsync();
+        });
+
+        await _musicProfileProvider.InvalidateForArtistsAsync(enrichedArtistIds);
 
         return Ok();
     }
 
-    private async Task RestoreArtists(IEnumerable<ArtistBackup> artists)
+    private async Task<IReadOnlyCollection<string>> RestoreArtists(IEnumerable<ArtistBackup> artists)
     {
-        await _artistRepository.GetOrCreateManyAsync(
+        var results = await _artistRepository.GetOrCreateManyAsync(
             _genreRepository,
             artists
                 .Select(artist => new ArtistData(artist.Id, artist.Name)
@@ -109,6 +122,8 @@ public class BackupController : Controller
 
         // Accounts are restored next and look artists up by name, so these must be saved first.
         await _artistRepository.SaveChangesAsync();
+
+        return results.Where(result => result.GenresAdded).Select(result => result.Artist.Id).ToHashSet();
     }
 
     private async Task RestoreAccounts(IEnumerable<AccountBackup> accounts)
@@ -149,6 +164,7 @@ public class BackupController : Controller
                     : null,
                 PasswordHash = _hashingService.HashPassword(accountBackup.Name),
                 DateCreated = DateTime.UtcNow,
+                EmailVerifiedAt = accountBackup.EmailVerifiedAt,
                 NotificationPreferences = new AccountNotificationPreferences
                 {
                     AccountId = id,

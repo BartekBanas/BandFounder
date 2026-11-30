@@ -249,7 +249,7 @@ public class RepositoriesExtensionsTests
         var second = new Artist { Id = "guid-2", Name = "Second" };
         StubArtists(first, second);
 
-        var result = await _artistRepository.ResolveManyAsync(
+        var (result, _) = await _artistRepository.ResolveManyAsync(
         [
             new ArtistData("spotify:artist:id-1", "Whatever"),
             new ArtistData(null, "Second"),
@@ -273,7 +273,7 @@ public class RepositoriesExtensionsTests
     {
         StubArtists();
 
-        var result = await _artistRepository.ResolveManyAsync(
+        var (result, _) = await _artistRepository.ResolveManyAsync(
             [new ArtistData("id-1", "Artist"), new ArtistData("id-1", "Artist")]);
 
         Assert.That(result[0], Is.SameAs(result[1]));
@@ -309,7 +309,8 @@ public class RepositoriesExtensionsTests
             _genreRepository,
             [new ArtistData("spotify-artist-id", "Updated Artist Name") { Genres = ["rock"], Popularity = 80 }]);
 
-        Assert.That(result.Single(), Is.SameAs(existingArtist));
+        Assert.That(result.Single().Artist, Is.SameAs(existingArtist));
+        Assert.That(result.Single().GenresAdded, Is.True);
         Assert.That(existingArtist.Name, Is.EqualTo("Updated Artist Name"));
         Assert.That(existingArtist.Popularity, Is.EqualTo(80));
         Assert.That(existingArtist.Genres.Select(genre => genre.Name), Is.EqualTo(new[] { "Rock" }));
@@ -350,8 +351,8 @@ public class RepositoriesExtensionsTests
                 new ArtistData("id-1", "A") { Genres = ["metal"] }
             ]);
 
-        Assert.That(result[0].Genres.Select(genre => genre.Name), Is.EquivalentTo(new[] { "Rock", "Pop" }));
-        Assert.That(result[1].Genres.Single(), Is.SameAs(result[0].Genres.Single(genre => genre.Name == "Rock")));
+        Assert.That(result[0].Artist.Genres.Select(genre => genre.Name), Is.EquivalentTo(new[] { "Rock", "Pop" }));
+        Assert.That(result[1].Artist.Genres.Single(), Is.SameAs(result[0].Artist.Genres.Single(genre => genre.Name == "Rock")));
         await _genreRepository.Received(2).CreateAsync(Arg.Any<Genre>());
     }
 

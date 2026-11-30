@@ -1,192 +1,323 @@
 #mainSelectedConversation{
     display: flex;
     flex-direction: column;
-    background-color: var(--card-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: 16px;
-    padding: 0;
-    height: 100%;
-    min-height: 0;
-    flex: 1;
     min-width: 0;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    min-height: 0;
+    height: 100%;
     box-sizing: border-box;
+    background-color: var(--card-surface);
+    overflow: clip;
+}
+
+#mainSelectedConversation .conversationBackButton{
+    display: none;
+    margin-left: -8px;
+}
+
+.conversationHeader{
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 8px;
+    min-height: 60px;
+    padding: 10px 16px;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--border-subtle);
+    background-color: var(--card-surface);
+}
+
+.conversationHeaderIdentity{
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.conversationHeaderActions{
+    display: flex;
+    flex-shrink: 0;
+    margin-left: auto;
+}
+
+#selectedConversationTitle{
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    color: var(--text-on-dark);
+    white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.conversationMemberCount{
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
 }
 
 #emptyConversation{
     display: flex;
     flex: 1;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 6px;
     padding: 24px;
     text-align: center;
-    font-size: 0.95rem;
-    color: var(--text-secondary);
 }
 
-#selectedConversationTitle{
-    display: flex;
-    align-items: center;
-    gap: 12px;
+.emptyConversationIcon{
+    font-size: 40px !important;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.emptyConversationTitle{
     margin: 0;
-    padding: 16px 20px;
     font-size: 1.05rem;
     font-weight: 600;
     color: var(--text-primary);
-    border-bottom: 1px solid var(--border-subtle);
-    background-color: var(--card-surface-elevated);
 }
 
-#selectedConversationTitle .conversationMemberCount{
-    font-size: 0.8rem;
-    font-weight: 400;
+.emptyConversationText{
+    margin: 0;
+    font-size: 0.9rem;
     color: var(--text-secondary);
-    white-space: nowrap;
 }
 
 #fullConversation{
     display: flex;
     flex-direction: column;
-    padding: 16px 20px;
-    width: 100%;
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
+    margin: 0;
+    list-style: none;
     box-sizing: border-box;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#fullConversation,
+.conversationSkeletonThread{
+    padding: 12px 20px 8px;
 }
 
 #fullConversation > li{
     display: flex;
 }
 
+.messagesLoadingMore{
+    justify-content: center;
+    padding: 4px 0 12px;
+}
+
+.messagesEmptyState{
+    margin: auto;
+    padding: 24px;
+    font-size: 0.9rem;
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+.messageDayDivider{
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    user-select: none;
+}
+
+.messageRow + .messageDayDivider{
+    margin-top: 12px;
+}
+
+.messageDayDivider::before,
+.messageDayDivider::after{
+    content: "";
+    flex: 1;
+    height: 1px;
+    background-color: var(--border-subtle);
+}
+
+.messageRow{
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    width: 100%;
+    padding: 1px 8px;
+    border-radius: 4px;
+    box-sizing: border-box;
+}
+
+.messageRow + .messageRow:not(.messageRow--grouped){
+    margin-top: 8px;
+}
+
+.messageRow--grouped{
+    align-items: baseline;
+}
+
+.messageAvatarGutter{
+    flex: 0 0 40px;
+    display: flex;
+    justify-content: center;
+}
+
+.messageRow--grouped .messageAvatarGutter{
+    justify-content: flex-end;
+}
+
+.groupedMessageTime{
+    font-size: 0.62rem;
+    line-height: 1.25rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+@media (hover: hover){
+    #fullConversation .messageRow:hover{
+        background-color: var(--card-surface-elevated);
+    }
+
+    .messageRow:not(:hover):not(:focus-within) .groupedMessageTime{
+        opacity: 0;
+    }
+}
+
+.messageBody{
+    flex: 1;
+    min-width: 0;
+    container-type: inline-size;
+}
+
+.messageHeader{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    margin-bottom: 2px;
+}
+
+.messageHeader .senderName{
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.messageHeader .messageTime{
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.messageContent{
+    max-width: 72ch;
+    font-size: 0.95rem;
+    line-height: 1.25rem;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.messageContent a{
+    color: var(--link);
+    text-decoration: underline;
+}
+
+.messageContent iframe{
+    display: block;
+    width: min(70cqw, 560px);
+}
+
 #sendBox{
     display: flex;
     align-items: flex-end;
+    flex-shrink: 0;
     gap: 8px;
-    padding: 12px 16px;
+    padding: 12px 16px 16px;
     border-top: 1px solid var(--border-subtle);
-    background-color: var(--card-surface-elevated);
-}
-
-#sendBox .MuiOutlinedInput-root{
-    border-radius: 16px;
     background-color: var(--card-surface);
 }
 
+#sendBox .MuiOutlinedInput-root{
+    padding: 8px 14px;
+    border-radius: 20px;
+    background-color: var(--card-surface-elevated);
+    font-size: 0.95rem;
+}
+
 #sendBox .MuiOutlinedInput-notchedOutline{
-    border-radius: 16px;
+    border-color: var(--border-subtle);
+    border-radius: 20px;
+}
+
+#sendBox .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline{
+    border-color: var(--border-strong);
 }
 
 #sendBox textarea.custom-scrollbar{
     overflow-y: auto !important;
 }
 
-.messageRow{
-    width: 100%;
-    gap: 16px;
-    padding: 2px 8px;
-    margin-top: 12px;
-    border-radius: 4px;
-    box-sizing: border-box;
-    align-items: flex-start;
+#sendBox .sendMessageButton{
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 0;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    transition: background-color 0.15s ease, opacity 0.15s ease;
 }
 
-.messageRow:hover{
-    background-color: var(--card-surface-elevated);
+#sendBox .sendMessageButton:hover{
+    background-color: #ffffff;
 }
 
-.messageRow.grouped{
-    margin-top: 0;
-    align-items: baseline;
+#sendBox .sendMessageButton.Mui-disabled{
+    background-color: var(--tag-surface);
+    color: var(--text-muted);
 }
 
-.messageAvatarGutter{
-    flex: 0 0 40px;
-    width: 40px;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding-top: 2px;
-}
+@media (max-width: 768px){
+    #mainSelectedConversation .conversationBackButton{
+        display: inline-flex;
+        flex-shrink: 0;
+        width: 44px;
+        height: 44px;
+        color: var(--text-primary);
+    }
 
-.messageAvatarGutter img{
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    margin: 0;
-}
+    .conversationHeader{
+        padding: 10px 12px 10px 8px;
+    }
 
-.messageAvatarGutter .user-avatar-container{
-    margin: 0 !important;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
+    #selectedConversationTitle{
+        font-size: 0.98rem;
+    }
 
-.messageAvatarGutter .MuiIconButton-root{
-    padding: 0;
-}
+    #fullConversation,
+    .conversationSkeletonThread{
+        padding: 8px 12px 4px;
+    }
 
-.groupedMessageTime{
-    font-size: 0.62rem;
-    line-height: 1.25rem;
-    color: var(--text-secondary);
-    opacity: 0;
-    white-space: nowrap;
-    transition: opacity 0.15s ease;
-    user-select: none;
-    transform: translateX(8px);
-}
+    .messageRow{
+        gap: 12px;
+        padding-inline: 0;
+    }
 
-.messageRow.grouped:hover .groupedMessageTime{
-    opacity: 1;
-}
+    #sendBox{
+        padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+    }
 
-.messageRow.grouped .messageAvatarGutter{
-    padding-top: 0;
-    justify-content: flex-end;
-}
-
-.messageBody{
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    flex: 1;
-}
-
-.messageHeader{
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-bottom: 2px;
-}
-
-.messageHeader .senderName{
-    font-weight: 600;
-    font-size: 0.95rem;
-    color: var(--text-primary);
-}
-
-.messageHeader .messageTime{
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-}
-
-.messageContent {
-    font-size: 0.95rem;
-    line-height: 1.25rem;
-    color: var(--text-primary);
-    overflow-wrap: break-word;
-    word-break: break-word;
-    white-space: pre-wrap;
-}
-
-.messageContent a{
-    color: var(--primary-main);
-    text-decoration: none;
-}
-
-.messageContent a:hover{
-    text-decoration: underline;
+    /* Keep the message input at 16px so iOS Safari does not zoom in when it is focused. */
+    #sendBox .MuiInputBase-input{
+        font-size: 16px;
+    }
 }
