@@ -111,7 +111,7 @@ public class SpotifyPlaylistLinkService(
 
         SpotifyPlaylistLinkResult? result = null;
         IReadOnlyCollection<string> enrichedArtistIds = [];
-        await unitOfWork.ExecuteSerializableTransactionAsync(async () =>
+        await unitOfWork.ExecuteForAccountAsync(accountId, async () =>
         {
             (result, enrichedArtistIds) = await PersistLinkedPlaylistAsync(
                 accountId, playlist, uniqueArtists, spotifyArtists);
@@ -128,15 +128,23 @@ public class SpotifyPlaylistLinkService(
 
     public async Task<bool> UnlinkAsync(Guid accountId, string spotifyId)
     {
-        var account = await LoadAccountAsync(accountId);
-        if (!account.UnlinkPlaylist(spotifyId))
+        var unlinked = false;
+        await unitOfWork.ExecuteForAccountAsync(accountId, async () =>
         {
-            return false;
+            var account = await LoadAccountAsync(accountId);
+            unlinked = account.UnlinkPlaylist(spotifyId);
+            if (unlinked)
+            {
+                await accountRepository.SaveChangesAsync();
+            }
+        });
+
+        if (unlinked)
+        {
+            musicProfileProvider.Invalidate(accountId);
         }
 
-        await accountRepository.SaveChangesAsync();
-        musicProfileProvider.Invalidate(accountId);
-        return true;
+        return unlinked;
     }
 
     private async Task<(SpotifyPlaylistLinkResult Result, IReadOnlyCollection<string> EnrichedArtistIds)> PersistLinkedPlaylistAsync(
@@ -152,6 +160,7 @@ public class SpotifyPlaylistLinkService(
             return (reject, []);
         }
 
+        await unitOfWork.LockArtistCatalogAsync();
         var results = await artistRepository.GetOrCreateManyAsync(
             genreRepository,
             uniqueArtists.Select(artist => ToArtistData(artist, spotifyArtists.GetValueOrDefault(artist.Id))).ToList());

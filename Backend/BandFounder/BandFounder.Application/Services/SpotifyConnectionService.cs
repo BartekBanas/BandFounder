@@ -38,158 +38,157 @@ public class SpotifyConnectionService(
 {
     public async Task LinkAccountToSpotify(SpotifyConnectionDto dto, Guid userId)
     {
-        var spotifyAppCredentials = await spotifyAppCredentialsService.LoadCredentials();
-
-        var tokensResponse = await spotifyClient.RequestAccessTokenAsync(dto, spotifyAppCredentials);
-
-        var tokensDto = new SpotifyTokensDto
+        var appCredentials = await spotifyAppCredentialsService.LoadCredentials();
+        var response = await spotifyClient.RequestAccessTokenAsync(dto, appCredentials);
+        var credentials = new SpotifyTokensDto
         {
-            AccessToken = tokensResponse.AccessToken,
-            RefreshToken = tokensResponse.RefreshToken,
-            ExpirationDate = DateTime.UtcNow.AddSeconds(tokensResponse.ExpiresIn - 10)
+            AccessToken = response.AccessToken,
+            RefreshToken = response.RefreshToken,
+            ExpirationDate = DateTime.UtcNow.AddSeconds(response.ExpiresIn - 10)
         };
+        var artists = await RetrieveArtistsAsync(credentials.AccessToken);
 
-        await UpsertSpotifyTokens(tokensDto, userId);
-        await SaveRelevantArtists(userId);
+        await SaveArtistsAsync(userId, artists, account => ConnectAsync(account, credentials));
     }
 
-    public async Task CreateSpotifyTokens(SpotifyTokensDto spotifyTokens, Guid userId)
-    {
-        var account = await accountRepository.GetOneRequiredAsync(userId);
-
-        var existingTokens = await spotifyTokensRepository.GetOneAsync(userId);
-        if (existingTokens is not null)
+    public Task CreateSpotifyTokens(SpotifyTokensDto spotifyTokens, Guid userId) =>
+        unitOfWork.ExecuteForAccountAsync(userId, async () =>
         {
-            throw new SpotifyAccountAlreadyConnectedException();
-        }
-
-        var newSpotifyTokens = new SpotifyTokens
-        {
-            AccountId = account.Id,
-            AccessToken = spotifyTokens.AccessToken,
-            RefreshToken = spotifyTokens.RefreshToken,
-            ExpirationDate = spotifyTokens.ExpirationDate,
-            Account = account
-        };
-
-        await spotifyTokensRepository.CreateAsync(newSpotifyTokens);
-        await spotifyTokensRepository.SaveChangesAsync();
-    }
-
-    public async Task<SpotifyTokensDto> GetSpotifyTokens(Guid userId)
-    {
-        var spotifyTokens = await spotifyTokensRepository.GetOneAsync(userId);
-        if (spotifyTokens is null)
-        {
-            throw new SpotifyAccountNotLinkedException();
-        }
-
-        return spotifyTokens.ToDto();
-    }
-
-    public async Task<string> GetAccessTokenAsync(Guid userId)
-    {
-        var spotifyTokens = await spotifyTokensRepository.GetOneAsync(userId);
-        if (spotifyTokens is null)
-        {
-            throw new SpotifyAccountNotLinkedException();
-        }
-
-        // Check if the stored token is still valid
-        if (DateTime.UtcNow < spotifyTokens.ExpirationDate)
-        {
-            return spotifyTokens.AccessToken;
-        }
-        else
-        {
-            return await RefreshTokenAsync(userId, spotifyTokens.RefreshToken);
-        }
-    }
-
-    private async Task<string> RefreshTokenAsync(Guid userId, string refreshToken)
-    {
-        var spotifyAppCredentials = await spotifyAppCredentialsService.LoadCredentials();
-
-        try
-        {
-            var refreshedTokens = await spotifyClient.RefreshTokenAsync(refreshToken, spotifyAppCredentials);
-
-            await UpdateRefreshedAccessTokenAsync(userId, refreshedTokens.AccessToken, refreshedTokens.ExpiresIn);
-
-            if (!string.IsNullOrEmpty(refreshedTokens.RefreshToken))
+            var account = await accountRepository.GetOneRequiredAsync(
+                userId, includeProperties: nameof(Account.SpotifyTokens));
+            if (account.SpotifyTokens is not null)
             {
-                var spotifyTokens = await spotifyTokensRepository.GetOneRequiredAsync(userId);
-                spotifyTokens.RefreshToken = refreshedTokens.RefreshToken;
-                await spotifyTokensRepository.SaveChangesAsync();
+                throw new SpotifyAccountAlreadyConnectedException();
             }
 
-            return refreshedTokens.AccessToken;
+            await ConnectAsync(account, spotifyTokens);
+            await spotifyTokensRepository.SaveChangesAsync();
+        });
+
+    public async Task<SpotifyTokensDto> GetSpotifyTokens(Guid userId) =>
+        (await ReadTokensAsync(userId)).ToDto();
+
+    public async Task<string> GetAccessTokenAsync(Guid userId) =>
+        (await GetUsableTokensAsync(userId)).AccessToken;
+
+    private async Task<SpotifyTokens> GetUsableTokensAsync(Guid userId)
+    {
+        var tokens = await ReadTokensAsync(userId);
+        return DateTime.UtcNow < tokens.ExpirationDate ? tokens : await RefreshTokenAsync(tokens);
+    }
+
+    private async Task<SpotifyTokens> ReadTokensAsync(Guid userId)
+    {
+        var tokens = await spotifyTokensRepository.QueryAsync(query => query.Where(token => token.AccountId == userId));
+        return tokens.SingleOrDefault() ?? throw new SpotifyAccountNotLinkedException();
+    }
+
+    private async Task<SpotifyTokens> RefreshTokenAsync(SpotifyTokens snapshot)
+    {
+        var appCredentials = await spotifyAppCredentialsService.LoadCredentials();
+        SpotifyTokensResponse? response;
+        try
+        {
+            response = await spotifyClient.RefreshTokenAsync(snapshot.RefreshToken, appCredentials);
         }
         catch (SpotifyRefreshTokenExpiredException)
         {
-            await spotifyTokensRepository.DeleteOneAsync(userId);
-            await spotifyTokensRepository.SaveChangesAsync();
-            throw new SpotifyReauthorizationRequiredException();
+            response = null;
         }
+
+        SpotifyTokens? usableTokens = null;
+        await unitOfWork.ExecuteForAccountAsync(snapshot.AccountId, async () =>
+        {
+            var current = RequireConnection(
+                await spotifyTokensRepository.GetOneAsync(snapshot.AccountId), snapshot.ConnectionGeneration);
+
+            usableTokens = current;
+            if (current.RefreshToken != snapshot.RefreshToken ||
+                current.AccessToken != snapshot.AccessToken ||
+                current.ExpirationDate != snapshot.ExpirationDate)
+            {
+                return;
+            }
+
+            if (response is null)
+            {
+                await spotifyTokensRepository.DeleteOneAsync(snapshot.AccountId);
+                usableTokens = null;
+            }
+            else
+            {
+                current.AccessToken = response.AccessToken;
+                current.ExpirationDate = DateTime.UtcNow.AddSeconds(response.ExpiresIn - 60);
+                if (!string.IsNullOrEmpty(response.RefreshToken))
+                {
+                    current.RefreshToken = response.RefreshToken;
+                }
+            }
+
+            await spotifyTokensRepository.SaveChangesAsync();
+        });
+
+        return usableTokens ?? throw new SpotifyReauthorizationRequiredException();
     }
 
-    private async Task UpsertSpotifyTokens(SpotifyTokensDto spotifyTokens, Guid userId)
+    private async Task ConnectAsync(Account account, SpotifyTokensDto credentials)
     {
-        var existingTokens = await spotifyTokensRepository.GetOneAsync(userId);
-        if (existingTokens is not null)
+        if (account.SpotifyTokens is { } current)
         {
-            existingTokens.AccessToken = spotifyTokens.AccessToken;
-            existingTokens.RefreshToken = spotifyTokens.RefreshToken;
-            existingTokens.ExpirationDate = spotifyTokens.ExpirationDate;
-            await spotifyTokensRepository.SaveChangesAsync();
+            current.ConnectionGeneration = Guid.NewGuid();
+            current.AccessToken = credentials.AccessToken;
+            current.RefreshToken = credentials.RefreshToken;
+            current.ExpirationDate = credentials.ExpirationDate;
             return;
         }
 
-        var account = await accountRepository.GetOneRequiredAsync(userId);
-
-        var newSpotifyTokens = new SpotifyTokens
+        await spotifyTokensRepository.CreateAsync(new SpotifyTokens
         {
             AccountId = account.Id,
-            AccessToken = spotifyTokens.AccessToken,
-            RefreshToken = spotifyTokens.RefreshToken,
-            ExpirationDate = spotifyTokens.ExpirationDate,
-            Account = account
-        };
-
-        await spotifyTokensRepository.CreateAsync(newSpotifyTokens);
-        await spotifyTokensRepository.SaveChangesAsync();
-    }
-
-    private async Task UpdateRefreshedAccessTokenAsync(Guid userId, string accessToken, int duration)
-    {
-        var spotifyTokens = await spotifyTokensRepository.GetOneRequiredAsync(userId);
-
-        spotifyTokens.AccessToken = accessToken;
-        spotifyTokens.ExpirationDate = DateTime.UtcNow.AddSeconds(duration - 60);
-
-        await spotifyTokensRepository.SaveChangesAsync();
+            Account = account,
+            AccessToken = credentials.AccessToken,
+            RefreshToken = credentials.RefreshToken,
+            ExpirationDate = credentials.ExpirationDate
+        });
     }
 
     public async Task<List<SpotifyArtistDto>> SaveRelevantArtists(Guid userId)
     {
-        var userArtists = await RetrieveSpotifyUsersArtistsAsync(userId);
-        var artistData = userArtists.Select(artist => ArtistData.FromSpotify(artist.Id, artist.Name) with
+        var tokens = await GetUsableTokensAsync(userId);
+        var generation = tokens.ConnectionGeneration;
+        var artists = await RetrieveArtistsAsync(tokens.AccessToken);
+        return await SaveArtistsAsync(userId, artists, account =>
+        {
+            RequireConnection(account.SpotifyTokens, generation);
+            return Task.CompletedTask;
+        });
+    }
+
+    private async Task<List<SpotifyArtistDto>> SaveArtistsAsync(
+        Guid userId, List<SpotifyArtistDto> artists, Func<Account, Task> prepareConnection)
+    {
+        var artistData = artists.Select(artist => ArtistData.FromSpotify(artist.Id, artist.Name) with
         {
             Genres = artist.Genres,
             Popularity = artist.Popularity
         }).ToList();
-        var savedArtists = new List<SpotifyArtistDto>();
-        var enrichedArtistIds = new HashSet<string>();
+        List<SpotifyArtistDto> savedArtists = [];
+        HashSet<string> enrichedArtistIds = [];
 
-        await unitOfWork.ExecuteInTransactionAsync(async () =>
+        await unitOfWork.ExecuteForAccountAsync(userId, async () =>
         {
             var account = await accountRepository.GetOneRequiredAsync(
                 key: userId,
                 keyPropertyName: nameof(Account.Id),
-                includeProperties: [nameof(Account.Artists), nameof(Account.ArtistLinks), "ArtistLinks.Sources"]);
+                includeProperties: ["ArtistLinks.Sources", nameof(Account.SpotifyTokens)]);
+            await prepareConnection(account);
+            await unitOfWork.LockArtistCatalogAsync();
             var results = await artistRepository.GetOrCreateManyAsync(genreRepository, artistData);
 
-            foreach (var (artistDto, result) in userArtists.Zip(results))
+            // A retry builds its own results from the new account and catalog state.
+            savedArtists = [];
+            enrichedArtistIds = [];
+            foreach (var (artist, result) in artists.Zip(results))
             {
                 if (result.GenresAdded)
                 {
@@ -198,7 +197,7 @@ public class SpotifyConnectionService(
 
                 if (account.HoldArtist(result.Artist, ArtistSource.SpotifySignIn()))
                 {
-                    savedArtists.Add(artistDto);
+                    savedArtists.Add(artist);
                 }
             }
 
@@ -214,12 +213,17 @@ public class SpotifyConnectionService(
         return savedArtists;
     }
 
-    public async Task<List<SpotifyArtistDto>> RetrieveSpotifyUsersArtistsAsync(Guid userId)
-    {
-        var topArtists = await GetTopArtistsAsync(userId);
-        var followedArtists = await GetFollowedArtistsAsync(userId);
+    private static SpotifyTokens RequireConnection(SpotifyTokens? tokens, Guid generation) =>
+        tokens is not null && tokens.ConnectionGeneration == generation
+            ? tokens
+            : throw new SpotifyAccountNotLinkedException();
 
-        return topArtists.Concat(followedArtists).DistinctBy(artist => artist.Id).ToList();
+    private async Task<List<SpotifyArtistDto>> RetrieveArtistsAsync(string accessToken)
+    {
+        var artistLists = await Task.WhenAll(
+            spotifyClient.GetTopArtistsAsync(accessToken, 50, SpotifyTimeRange.Default),
+            spotifyClient.GetFollowedArtistsAsync(accessToken));
+        return artistLists.SelectMany(artists => artists).DistinctBy(artist => artist.Id).ToList();
     }
 
     public async Task<List<SpotifyArtistDto>> GetTopArtistsAsync(

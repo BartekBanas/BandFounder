@@ -8,6 +8,8 @@ public class SpotifyTokens : Entity
     [Key, ForeignKey("Account")]
     public required Guid AccountId { get; init; }
     
+    public Guid ConnectionGeneration { get; set; } = Guid.NewGuid();
+
     public required string AccessToken { get; set; }
     
     public required string RefreshToken { get; set; }

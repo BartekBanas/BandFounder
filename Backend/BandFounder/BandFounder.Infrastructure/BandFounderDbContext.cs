@@ -78,6 +78,11 @@ public class BandFounderDbContext(DbContextOptions options) : DbContext(options)
                 .HasPrincipalKey(link => new { link.AccountId, link.ArtistId })
                 .OnDelete(DeleteBehavior.Cascade);
 
+            entity.HasOne<LinkedPlaylist>()
+                .WithMany()
+                .HasForeignKey(source => new { source.AccountId, source.LinkedPlaylistId })
+                .OnDelete(DeleteBehavior.Cascade);
+
             entity.Property(source => source.AccountId).HasColumnName("AccountsId");
             entity.Property(source => source.ArtistId).HasColumnName("ArtistsId");
             entity.Property(source => source.Kind).HasColumnType("text");

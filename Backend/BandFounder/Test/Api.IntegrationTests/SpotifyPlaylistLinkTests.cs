@@ -9,6 +9,7 @@ using BandFounder.Infrastructure;
 using BandFounder.Infrastructure.Spotify;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Api.IntegrationTests;
 
@@ -123,6 +124,97 @@ public class SpotifyPlaylistLinkTests : IntegrationTestBase
                 Is.EquivalentTo(new[] { ArtistSource.Manual() }));
             Assert.That(account.Artists.Select(artist => artist.Id), Is.EquivalentTo(new[] { sharedArtistId }));
         }
+    }
+
+    [Test]
+    public async Task Unlink_TwoConcurrentPlaylists_RemoveTheirLastSharedArtist()
+    {
+        const string playlistOnlyArtistId = "playlist-only";
+        const string manualArtistId = "manual";
+        var firstPlaylistId = StubSpotifyPlaylists.Id(0);
+        var secondPlaylistId = StubSpotifyPlaylists.Id(1);
+        await RegisterAsync("unlinkshared", "unlinkshared@example.com");
+
+        using var blockerScope = Services.CreateScope();
+        var blockerDb = blockerScope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+        var account = await blockerDb.Accounts.SingleAsync();
+        await SeedLinkedPlaylistsAsync(account.Id, count: 2);
+        var playlistOnlyArtist = new Artist { Id = playlistOnlyArtistId, Name = "Playlist only" };
+        var manualArtist = new Artist { Id = manualArtistId, Name = "Manual too" };
+        account.HoldArtist(playlistOnlyArtist, ArtistSource.FromLinkedPlaylist(firstPlaylistId));
+        account.HoldArtist(playlistOnlyArtist, ArtistSource.FromLinkedPlaylist(secondPlaylistId));
+        account.HoldArtist(manualArtist, ArtistSource.FromLinkedPlaylist(firstPlaylistId));
+        account.HoldArtist(manualArtist, ArtistSource.Manual());
+        await blockerDb.SaveChangesAsync();
+
+        using var firstScope = Services.CreateScope();
+        using var secondScope = Services.CreateScope();
+        var firstDb = firstScope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+        var secondDb = secondScope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+        await firstDb.Database.OpenConnectionAsync();
+        await secondDb.Database.OpenConnectionAsync();
+        var firstPid = ((NpgsqlConnection)firstDb.Database.GetDbConnection()).ProcessID;
+        var secondPid = ((NpgsqlConnection)secondDb.Database.GetDbConnection()).ProcessID;
+
+        await using var blocker = await blockerDb.Database.BeginTransactionAsync();
+        await blockerDb.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT "Id" FROM "Account" WHERE "Id" = {account.Id} FOR NO KEY UPDATE""");
+        var first = firstScope.ServiceProvider.GetRequiredService<ISpotifyPlaylistLinkService>()
+            .UnlinkAsync(account.Id, firstPlaylistId);
+        var second = secondScope.ServiceProvider.GetRequiredService<ISpotifyPlaylistLinkService>()
+            .UnlinkAsync(account.Id, secondPlaylistId);
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (!await blockerDb.Database.SqlQuery<bool>(
+                       $"""
+                        SELECT cardinality(pg_blocking_pids({firstPid})) > 0
+                           AND cardinality(pg_blocking_pids({secondPid})) > 0 AS "Value"
+                        """).SingleAsync(timeout.Token))
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+        }
+        finally
+        {
+            await blocker.CommitAsync();
+        }
+
+        Assert.That(await Task.WhenAll(first, second), Is.All.True);
+        Assert.That(await blockerDb.LinkedPlaylists.AnyAsync(), Is.False);
+        var remaining = await blockerDb.AccountArtists.AsNoTracking().Include(link => link.Sources).SingleAsync();
+        Assert.That(remaining.ArtistId, Is.EqualTo(manualArtistId));
+        Assert.That(remaining.Sources.Single().ToSource(), Is.EqualTo(ArtistSource.Manual()));
+        var profile = (await blockerScope.ServiceProvider.GetRequiredService<IMusicProfileProvider>()
+            .GetProfilesAsync([account.Id]))[account.Id];
+        Assert.That(profile.ArtistIds, Is.EqualTo(new[] { manualArtistId }));
+    }
+
+    [Test]
+    public async Task Link_TwoAccountsImportingSamePlaylist_ShareOneCatalogEntry()
+    {
+        await RegisterAsync("firstlistener", "firstlistener@example.com");
+        await RegisterAsync("secondlistener", "secondlistener@example.com");
+
+        using var firstScope = Services.CreateScope();
+        using var secondScope = Services.CreateScope();
+        var db = firstScope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+        var accounts = await db.Accounts.Select(account => account.Id).ToListAsync();
+        var playlistId = RandomPlaylistId();
+        var first = firstScope.ServiceProvider.GetRequiredService<ISpotifyPlaylistLinkService>();
+        var second = secondScope.ServiceProvider.GetRequiredService<ISpotifyPlaylistLinkService>();
+
+        var results = await Task.WhenAll(first.LinkAsync(accounts[0], playlistId), second.LinkAsync(accounts[1], playlistId));
+
+        Assert.That(results, Is.All.TypeOf<SpotifyPlaylistLinkResult.Linked>());
+        using var verificationScope = Services.CreateScope();
+        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+        var artist = await verificationDb.Artists.Include(artist => artist.Genres).SingleAsync();
+        Assert.That(artist.Id, Is.EqualTo(StubSpotifyPlaylists.ArtistId(playlistId)));
+        Assert.That(artist.Genres.Single().Name, Is.EqualTo(StubSpotifyPlaylists.GenreName(artist.Id).NormalizeName()));
+        Assert.That(await verificationDb.AccountArtists.Select(link => link.AccountId).ToListAsync(),
+            Is.EquivalentTo(accounts));
     }
 
     [Test]

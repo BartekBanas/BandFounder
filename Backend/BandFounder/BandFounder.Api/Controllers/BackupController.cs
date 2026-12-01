@@ -96,7 +96,7 @@ public class BackupController : Controller
     {
         IReadOnlyCollection<string> enrichedArtistIds = [];
 
-        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        await _unitOfWork.ExecuteArtistCatalogWriteAsync(async () =>
         {
             var legacyIds = new Dictionary<string, string>(StringComparer.Ordinal);
             enrichedArtistIds = await RestoreArtists(backupDto.Artists, legacyIds);
