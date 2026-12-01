@@ -45,12 +45,10 @@ public class MusicTasteService : IMusicTasteService
         var user1 = await _accountService.GetDetailedAccount(requesterId);
         var user2 = await _accountService.GetDetailedAccount(targetUserId);
         
-        var user1ArtistIds = user1.Artists.Select(artist => artist.Name).ToHashSet();
-        var user2ArtistIds = user2.Artists.Select(artist => artist.Name).ToHashSet();
-
-        var commonArtists = user1ArtistIds.Intersect(user2ArtistIds);
-
-        return commonArtists;
+        var targetArtistIds = user2.Artists.Select(artist => artist.Id).ToHashSet();
+        return user1.Artists.Where(artist => targetArtistIds.Contains(artist.Id))
+            .Select(artist => artist.Name)
+            .Distinct();
     }
 
     public async Task<IEnumerable<string>> GetCommonGenres(Guid requesterId, Guid targetUserId)

@@ -26,10 +26,8 @@ public class AccountServiceMusicProfileTests
             Arg.Any<object>(),
             Arg.Any<string>(),
             Arg.Any<string[]>()).Returns(account);
-        artistRepository.GetOneAsync(
-                Arg.Any<System.Linq.Expressions.Expression<Func<Artist, bool>>>(),
-                Arg.Any<string[]>())
-            .Returns((Artist?)null);
+        artistRepository.GetAsync(null, null, Arg.Any<string[]>()).ReturnsForAnyArgs(Array.Empty<Artist>());
+        artistRepository.CreateAsync(Arg.Any<Artist>()).Returns(call => call.Arg<Artist>());
         authenticationService.GetUserId().Returns(accountId);
         var service = CreateService(
             accountRepository,
@@ -89,6 +87,9 @@ public class AccountServiceMusicProfileTests
         IChatroomService chatroomService,
         IMusicProfileProvider musicProfileProvider)
     {
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        unitOfWork.ExecuteForAccountAsync(Arg.Any<Guid>(), Arg.Any<Func<Task>>())
+            .Returns(call => call.Arg<Func<Task>>()());
         return new AccountService(
             accountRepository,
             artistRepository,
@@ -97,7 +98,7 @@ public class AccountServiceMusicProfileTests
             Substitute.For<IRepository<PasswordResetToken>>(),
             Substitute.For<IPasswordResetTokenStore>(),
             Substitute.For<IEmailVerificationStore>(),
-            Substitute.For<IUnitOfWork>(),
+            unitOfWork,
             chatroomService,
             Substitute.For<IEmailVerificationService>(),
             Substitute.For<IValidator<Account>>(),

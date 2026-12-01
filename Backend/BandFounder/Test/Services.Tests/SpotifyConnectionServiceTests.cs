@@ -42,8 +42,8 @@ public class SpotifyConnectionServiceTests
             .InvalidateForArtistsAsync(Arg.Any<IReadOnlyCollection<string>>())
             .Returns(Task.CompletedTask);
         _unitOfWork = Substitute.For<IUnitOfWork>();
-        _unitOfWork.ExecuteInTransactionAsync(Arg.Any<Func<Task>>())
-            .Returns(callInfo => callInfo.ArgAt<Func<Task>>(0)());
+        _unitOfWork.ExecuteForAccountAsync(Arg.Any<Guid>(), Arg.Any<Func<Task>>())
+            .Returns(callInfo => callInfo.Arg<Func<Task>>()());
         _artistRepository.GetAsync(
                 Arg.Any<Expression<Func<Artist, bool>>>(),
                 Arg.Any<Func<IQueryable<Artist>, IOrderedQueryable<Artist>>>(),
@@ -92,14 +92,15 @@ public class SpotifyConnectionServiceTests
         // Mock dependencies
         _accountRepository.GetOneRequiredAsync(
             Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string[]>()).Returns(account);
-        _spotifyTokensRepository.GetOneAsync(userId)!.Returns(Task.FromResult(new SpotifyTokens
+        StubConnection(new SpotifyTokens
         {
             AccountId = userId,
             AccessToken = testToken,
             RefreshToken = "",
             ExpirationDate = DateTime.Now.AddHours(1),
-        }));
+        });
 
+        account.SpotifyTokens = await _spotifyTokensRepository.GetOneAsync(userId);
         _spotifyClient.GetTopArtistsAsync(testToken, Arg.Any<int>(), Arg.Any<string>()).Returns(Task.FromResult(topArtists));
         _spotifyClient.GetFollowedArtistsAsync(testToken).Returns(Task.FromResult(followedArtists));
 
@@ -145,13 +146,14 @@ public class SpotifyConnectionServiceTests
                 Arg.Any<Func<IQueryable<Artist>, IOrderedQueryable<Artist>>>(),
                 Arg.Any<string[]>())
             .Returns(new[] { sharedArtist });
-        _spotifyTokensRepository.GetOneAsync(userId).Returns(new SpotifyTokens
+        StubConnection(new SpotifyTokens
         {
             AccountId = userId,
             AccessToken = "token",
             RefreshToken = "",
             ExpirationDate = DateTime.UtcNow.AddHours(1)
         });
+        account.SpotifyTokens = await _spotifyTokensRepository.GetOneAsync(userId);
         _spotifyClient.GetTopArtistsAsync("token", Arg.Any<int>(), Arg.Any<string>())
             .Returns([new SpotifyArtistDto
             {
@@ -172,7 +174,7 @@ public class SpotifyConnectionServiceTests
     public async Task SaveRelevantArtists_ShouldNotInvalidateWhenTransactionFails()
     {
         var userId = Guid.NewGuid();
-        _spotifyTokensRepository.GetOneAsync(userId).Returns(new SpotifyTokens
+        StubConnection(new SpotifyTokens
         {
             AccountId = userId,
             AccessToken = "token",
@@ -182,7 +184,7 @@ public class SpotifyConnectionServiceTests
         _spotifyClient.GetTopArtistsAsync("token", Arg.Any<int>(), Arg.Any<string>())
             .Returns([new SpotifyArtistDto { Id = "artist-1", Name = "Artist 1", Genres = ["Rock"] }]);
         _spotifyClient.GetFollowedArtistsAsync("token").Returns([]);
-        _unitOfWork.ExecuteInTransactionAsync(Arg.Any<Func<Task>>())
+        _unitOfWork.ExecuteForAccountAsync(Arg.Any<Guid>(), Arg.Any<Func<Task>>())
             .Returns<Task>(_ => throw new InvalidOperationException("boom"));
 
         Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -237,14 +239,15 @@ public class SpotifyConnectionServiceTests
                 var filter = call.Arg<Expression<Func<Artist, bool>>>().Compile();
                 return filter(existingArtist) ? new[] { existingArtist } : Array.Empty<Artist>();
             });
-        _spotifyTokensRepository.GetOneAsync(userId)!.Returns(Task.FromResult(new SpotifyTokens
+        StubConnection(new SpotifyTokens
         {
             AccountId = userId,
             AccessToken = testToken,
             RefreshToken = "",
             ExpirationDate = DateTime.Now.AddHours(1),
-        }));
+        });
 
+        account.SpotifyTokens = await _spotifyTokensRepository.GetOneAsync(userId);
         _spotifyClient.GetTopArtistsAsync(testToken, Arg.Any<int>(), Arg.Any<string>()).Returns(Task.FromResult(topArtists));
         _spotifyClient.GetFollowedArtistsAsync(testToken).Returns(Task.FromResult(followedArtists));
 
@@ -269,7 +272,7 @@ public class SpotifyConnectionServiceTests
             ExpirationDate = DateTime.UtcNow.AddHours(-1),
         };
 
-        _spotifyTokensRepository.GetOneAsync(userId)!.Returns(Task.FromResult(expiredTokens));
+        StubConnection(expiredTokens);
         _spotifyClient.RefreshTokenAsync(Arg.Any<string>(), Arg.Any<SpotifyAppCredentials>())
             .Returns<Task<SpotifyTokensResponse>>(_ => throw new SpotifyRefreshTokenExpiredException());
 
@@ -280,6 +283,123 @@ public class SpotifyConnectionServiceTests
         await _spotifyTokensRepository.Received(1).DeleteOneAsync(userId);
         await _spotifyTokensRepository.Received(1).SaveChangesAsync();
         await _spotifyClient.DidNotReceive().GetTopArtistsAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>());
+    }
+
+    [TestCase("")]
+    [TestCase("rotated-refresh")]
+    public async Task GetAccessTokenAsync_SavesRefreshWithoutChangingConnectionGeneration(string refreshToken)
+    {
+        var tokens = NewExpiredConnection();
+        var originalRefreshToken = tokens.RefreshToken;
+        var generation = tokens.ConnectionGeneration;
+        StubConnection(tokens);
+        _spotifyClient.RefreshTokenAsync(originalRefreshToken, Arg.Any<SpotifyAppCredentials>())
+            .Returns(new SpotifyTokensResponse { AccessToken = "new-access", RefreshToken = refreshToken, ExpiresIn = 3600 });
+
+        var accessToken = await _spotifyConnectionService.GetAccessTokenAsync(tokens.AccountId);
+
+        Assert.That(accessToken, Is.EqualTo("new-access"));
+        Assert.That(tokens.AccessToken, Is.EqualTo("new-access"));
+        Assert.That(tokens.RefreshToken, Is.EqualTo(refreshToken.Length == 0 ? originalRefreshToken : refreshToken));
+        Assert.That(tokens.ConnectionGeneration, Is.EqualTo(generation));
+        Assert.That(tokens.ExpirationDate, Is.GreaterThan(DateTime.UtcNow));
+        await _spotifyTokensRepository.Received(1).SaveChangesAsync();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task GetAccessTokenAsync_DiscardsRefreshAfterReconnect(bool refreshFails)
+    {
+        var oldConnection = NewExpiredConnection();
+        StubConnection(oldConnection);
+        var response = DelayRefresh(oldConnection.RefreshToken);
+        var refresh = _spotifyConnectionService.GetAccessTokenAsync(oldConnection.AccountId);
+        var replacement = new SpotifyTokens
+        {
+            AccountId = oldConnection.AccountId,
+            AccessToken = oldConnection.AccessToken,
+            RefreshToken = oldConnection.RefreshToken,
+            ExpirationDate = oldConnection.ExpirationDate
+        };
+        _spotifyTokensRepository.GetOneAsync(oldConnection.AccountId).Returns(replacement);
+        FinishRefresh(response, refreshFails);
+
+        Assert.ThrowsAsync<SpotifyAccountNotLinkedException>(async () => await refresh);
+
+        Assert.That(replacement.AccessToken, Is.EqualTo(oldConnection.AccessToken));
+        Assert.That(replacement.RefreshToken, Is.EqualTo(oldConnection.RefreshToken));
+        await _spotifyTokensRepository.DidNotReceive().DeleteOneAsync(oldConnection.AccountId);
+        await _spotifyTokensRepository.DidNotReceive().SaveChangesAsync();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task GetAccessTokenAsync_UsesTokensSavedByCompetingRefresh(bool refreshFails)
+    {
+        var snapshot = NewExpiredConnection();
+        StubConnection(snapshot);
+        var response = DelayRefresh(snapshot.RefreshToken);
+        var refresh = _spotifyConnectionService.GetAccessTokenAsync(snapshot.AccountId);
+        var savedTokens = new SpotifyTokens
+        {
+            AccountId = snapshot.AccountId,
+            ConnectionGeneration = snapshot.ConnectionGeneration,
+            AccessToken = "winner-access",
+            RefreshToken = snapshot.RefreshToken,
+            ExpirationDate = DateTime.UtcNow.AddHours(1)
+        };
+        _spotifyTokensRepository.GetOneAsync(snapshot.AccountId).Returns(savedTokens);
+        FinishRefresh(response, refreshFails);
+
+        Assert.That(await refresh, Is.EqualTo("winner-access"));
+        Assert.That(savedTokens.RefreshToken, Is.EqualTo(snapshot.RefreshToken));
+        await _spotifyTokensRepository.DidNotReceive().DeleteOneAsync(snapshot.AccountId);
+        await _spotifyTokensRepository.DidNotReceive().SaveChangesAsync();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SaveRelevantArtists_RejectsResultsWhenConnectionChangesDuringSpotifyFetch(bool reconnect)
+    {
+        var liveConnection = new SpotifyTokens
+        {
+            AccountId = Guid.NewGuid(),
+            AccessToken = "old-access",
+            RefreshToken = "old-refresh",
+            ExpirationDate = DateTime.UtcNow.AddHours(1)
+        };
+        var account = new Account
+        {
+            Id = liveConnection.AccountId,
+            Name = "listener",
+            Email = "listener@example.com",
+            PasswordHash = "test-hash",
+            SpotifyTokens = liveConnection
+        };
+        StubConnection(liveConnection);
+        _accountRepository.GetOneRequiredAsync(account.Id, nameof(Account.Id), Arg.Any<string[]>()).Returns(account);
+        var topArtists = new TaskCompletionSource<List<SpotifyArtistDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _spotifyClient.GetTopArtistsAsync(liveConnection.AccessToken, Arg.Any<int>(), Arg.Any<string>())
+            .Returns(topArtists.Task);
+        _spotifyClient.GetFollowedArtistsAsync(liveConnection.AccessToken).Returns([]);
+        var sync = _spotifyConnectionService.SaveRelevantArtists(account.Id);
+        account.SpotifyTokens = reconnect
+            ? new SpotifyTokens
+            {
+                AccountId = account.Id,
+                AccessToken = "new-access",
+                RefreshToken = "new-refresh",
+                ExpirationDate = DateTime.UtcNow.AddHours(1)
+            }
+            : null;
+        topArtists.SetResult([new SpotifyArtistDto { Id = "old-artist", Name = "Old artist", Genres = ["rock"] }]);
+
+        Assert.ThrowsAsync<SpotifyAccountNotLinkedException>(async () => await sync);
+
+        Assert.That(account.ArtistLinks, Is.Empty);
+        await _artistRepository.DidNotReceive().CreateAsync(Arg.Any<Artist>());
+        await _accountRepository.DidNotReceive().SaveChangesAsync();
+        _musicProfileProvider.DidNotReceive().Invalidate(account.Id);
     }
 
     [Test]
@@ -302,6 +422,7 @@ public class SpotifyConnectionServiceTests
             RefreshToken = "old-refresh",
             ExpirationDate = DateTime.UtcNow.AddHours(-1),
         };
+        var previousGeneration = existingTokens.ConnectionGeneration;
         var connectionDto = new SpotifyConnectionDto
         {
             AuthorizationCode = "auth-code",
@@ -314,8 +435,9 @@ public class SpotifyConnectionServiceTests
             ExpiresIn = 3600
         };
 
-        _accountRepository.GetOneRequiredAsync(userId).Returns(account);
-        _spotifyTokensRepository.GetOneAsync(userId)!.Returns(Task.FromResult(existingTokens));
+        account.SpotifyTokens = existingTokens;
+        _accountRepository.GetOneRequiredAsync(
+            Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string[]>()).Returns(account);
         _spotifyClient.RequestAccessTokenAsync(connectionDto, Arg.Any<SpotifyAppCredentials>())
             .Returns(tokenResponse);
         _spotifyClient.GetTopArtistsAsync("new-access", Arg.Any<int>(), Arg.Any<string>()).Returns([]);
@@ -325,7 +447,71 @@ public class SpotifyConnectionServiceTests
 
         Assert.That(existingTokens.AccessToken, Is.EqualTo("new-access"));
         Assert.That(existingTokens.RefreshToken, Is.EqualTo("new-refresh"));
+        Assert.That(existingTokens.ConnectionGeneration, Is.Not.EqualTo(previousGeneration));
         await _spotifyTokensRepository.DidNotReceive().CreateAsync(Arg.Any<SpotifyTokens>());
-        await _spotifyTokensRepository.Received().SaveChangesAsync();
+        await _accountRepository.Received(1).SaveChangesAsync();
+    }
+
+    [Test]
+    public async Task LinkAccountToSpotify_DoesNotStartWritingUntilArtistFetchSucceeds()
+    {
+        var accountId = Guid.NewGuid();
+        var connectionDto = new SpotifyConnectionDto
+        {
+            AuthorizationCode = "auth-code",
+            BaseFrontendAppUrl = "http://localhost/callback"
+        };
+        _spotifyClient.RequestAccessTokenAsync(connectionDto, Arg.Any<SpotifyAppCredentials>())
+            .Returns(new SpotifyTokensResponse { AccessToken = "access", RefreshToken = "refresh", ExpiresIn = 3600 });
+        _spotifyClient.GetTopArtistsAsync("access", Arg.Any<int>(), Arg.Any<string>()).Returns([]);
+        _spotifyClient.GetFollowedArtistsAsync("access")
+            .Returns(Task.FromException<List<SpotifyArtistDto>>(new HttpRequestException("Spotify unavailable")));
+
+        Assert.ThrowsAsync<HttpRequestException>(() =>
+            _spotifyConnectionService.LinkAccountToSpotify(connectionDto, accountId));
+
+        await _unitOfWork.DidNotReceive().ExecuteForAccountAsync(accountId, Arg.Any<Func<Task>>());
+        await _spotifyTokensRepository.DidNotReceive().CreateAsync(Arg.Any<SpotifyTokens>());
+        await _accountRepository.DidNotReceive().SaveChangesAsync();
+    }
+
+    private static SpotifyTokens NewExpiredConnection() => new()
+    {
+        AccountId = Guid.NewGuid(),
+        AccessToken = "old-access",
+        RefreshToken = "old-refresh",
+        ExpirationDate = DateTime.UtcNow.AddHours(-1)
+    };
+
+    private TaskCompletionSource<SpotifyTokensResponse> DelayRefresh(string refreshToken)
+    {
+        var response = new TaskCompletionSource<SpotifyTokensResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _spotifyClient.RefreshTokenAsync(refreshToken, Arg.Any<SpotifyAppCredentials>()).Returns(response.Task);
+        return response;
+    }
+
+    private static void FinishRefresh(TaskCompletionSource<SpotifyTokensResponse> response, bool refreshFails)
+    {
+        if (refreshFails)
+        {
+            response.SetException(new SpotifyRefreshTokenExpiredException());
+        }
+        else
+        {
+            response.SetResult(new SpotifyTokensResponse
+            {
+                AccessToken = "late-access",
+                RefreshToken = "late-refresh",
+                ExpiresIn = 3600
+            });
+        }
+    }
+
+    private void StubConnection(SpotifyTokens tokens)
+    {
+        _spotifyTokensRepository.GetOneAsync(tokens.AccountId).Returns(tokens);
+        _spotifyTokensRepository.QueryAsync(Arg.Any<Func<IQueryable<SpotifyTokens>, IQueryable<SpotifyTokens>>>())
+            .Returns(call => call.Arg<Func<IQueryable<SpotifyTokens>, IQueryable<SpotifyTokens>>>()(
+                new[] { tokens }.AsQueryable()).ToList());
     }
 }

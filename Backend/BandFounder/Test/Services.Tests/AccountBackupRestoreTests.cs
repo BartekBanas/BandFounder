@@ -71,7 +71,7 @@ public class AccountBackupRestoreTests
             AccountBackupRestore.ArtistLinksToRestore(backup).Zip(new[] { artist }));
 
         Assert.That(account.LinkedPlaylists, Is.Empty);
-        Assert.That(account.Artists, Has.Count.EqualTo(1));
+        Assert.That(account.HeldArtists().Count(), Is.EqualTo(1));
         Assert.That(account.ArtistLinks[0].Sources[0].ToSource(), Is.EqualTo(ArtistSource.Manual()));
     }
 

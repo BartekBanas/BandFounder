@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using BandFounder.Application.Services;
 using BandFounder.Domain.Entities;
 using BandFounder.Domain.Repositories;
+using BandFounder.Infrastructure.Spotify;
 using BandFounder.Infrastructure.Spotify.Dto;
 using BandFounder.Infrastructure.Spotify.Services;
 using NSubstitute;
@@ -53,6 +54,7 @@ public class SpotifyPlaylistLinkServiceTests
             .Returns([]);
         _accountRepository.GetOneRequiredAsync(
             Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string[]>()).Returns(_account);
+        StubPreflight(() => _account);
         StubArtistCatalog();
         _genreRepository.GetAsync(
                 Arg.Any<Expression<Func<Genre, bool>>>(),
@@ -69,7 +71,7 @@ public class SpotifyPlaylistLinkServiceTests
             _genreCatalog.Add(genre);
             return genre;
         });
-        _unitOfWork.ExecuteSerializableTransactionAsync(Arg.Any<Func<Task>>())
+        _unitOfWork.ExecuteForAccountAsync(_accountId, Arg.Any<Func<Task>>())
             .Returns(call => call.Arg<Func<Task>>()());
 
         _service = new SpotifyPlaylistLinkService(
@@ -115,8 +117,8 @@ public class SpotifyPlaylistLinkServiceTests
             _account.ArtistLinks.Single(link => link.ArtistId == "artist-new").Sources.Select(source => source.ToSource()),
             Is.EquivalentTo(new[] { ArtistSource.FromLinkedPlaylist(PlaylistId) }));
         await _accountRepository.Received(1).SaveChangesAsync();
-        await _unitOfWork.Received(1).ExecuteSerializableTransactionAsync(Arg.Any<Func<Task>>());
-        await _accountRepository.Received(2).GetOneRequiredAsync(
+        await _unitOfWork.Received(1).ExecuteForAccountAsync(_accountId, Arg.Any<Func<Task>>());
+        await _accountRepository.Received(1).GetOneRequiredAsync(
             _accountId,
             nameof(Account.Id),
             Arg.Is<string[]>(includes =>
@@ -205,11 +207,11 @@ public class SpotifyPlaylistLinkServiceTests
         Assert.That(result, Is.TypeOf<SpotifyPlaylistLinkResult.Duplicate>());
         Assert.That(_account.LinkedPlaylists, Has.Count.EqualTo(1));
         Assert.That(_account.ArtistLinks, Is.Empty);
-        await _playlistReadService.DidNotReceive().ReadAsync(Arg.Any<string>());
+        await _playlistReadService.DidNotReceive().ReadAsync(Arg.Any<SpotifyPlaylistParseResult>());
         await _accountRepository.DidNotReceive().SaveChangesAsync();
         await _artistRepository.DidNotReceive().CreateAsync(Arg.Any<Artist>());
         await _unitOfWork.DidNotReceive()
-            .ExecuteSerializableTransactionAsync(Arg.Any<Func<Task>>());
+            .ExecuteForAccountAsync(_accountId, Arg.Any<Func<Task>>());
     }
 
     [Test]
@@ -221,7 +223,7 @@ public class SpotifyPlaylistLinkServiceTests
 
         Assert.That(result, Is.TypeOf<SpotifyPlaylistLinkResult.CapReached>());
         Assert.That(_account.LinkedPlaylists, Has.Count.EqualTo(LinkedPlaylist.MaxPerAccount));
-        await _playlistReadService.DidNotReceive().ReadAsync(Arg.Any<string>());
+        await _playlistReadService.DidNotReceive().ReadAsync(Arg.Any<SpotifyPlaylistParseResult>());
         await _accountRepository.DidNotReceive().SaveChangesAsync();
     }
 
@@ -229,13 +231,13 @@ public class SpotifyPlaylistLinkServiceTests
     public async Task LinkAsync_ReadsShortLinkBeforeRejectingCap()
     {
         FillPlaylists(_account, LinkedPlaylist.MaxPerAccount);
-        _playlistReadService.ReadAsync(ShortLinkInput)
+        _playlistReadService.ReadAsync(SpotifyPlaylistParser.Parse(ShortLinkInput))
             .Returns(new SpotifyPlaylistReadResult.Success(Playlist(artists: [], trackCount: 0)));
 
         var result = await _service.LinkAsync(_accountId, ShortLinkInput);
 
         Assert.That(result, Is.TypeOf<SpotifyPlaylistLinkResult.CapReached>());
-        await _playlistReadService.Received(1).ReadAsync(ShortLinkInput);
+        await _playlistReadService.Received(1).ReadAsync(SpotifyPlaylistParser.Parse(ShortLinkInput));
         await _accountRepository.DidNotReceive().SaveChangesAsync();
         await _artistRepository.DidNotReceive().CreateAsync(Arg.Any<Artist>());
     }
@@ -248,7 +250,8 @@ public class SpotifyPlaylistLinkServiceTests
         var lockedAccount = NewAccount(_accountId);
         FillPlaylists(lockedAccount, LinkedPlaylist.MaxPerAccount);
         _accountRepository.GetOneRequiredAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string[]>())
-            .Returns(earlyAccount, lockedAccount);
+            .Returns(lockedAccount);
+        StubPreflight(() => earlyAccount);
         ReadReturns(Playlist(
             artists: [new SpotifyPlaylistArtist { Id = "artist-1", Name = "Artist" }],
             trackCount: 1));
@@ -256,8 +259,8 @@ public class SpotifyPlaylistLinkServiceTests
         var result = await _service.LinkAsync(_accountId, PlaylistInput);
 
         Assert.That(result, Is.TypeOf<SpotifyPlaylistLinkResult.CapReached>());
-        await _playlistReadService.Received(1).ReadAsync(PlaylistInput);
-        await _accountRepository.Received(2).GetOneRequiredAsync(
+        await _playlistReadService.Received(1).ReadAsync(SpotifyPlaylistParser.Parse(PlaylistInput));
+        await _accountRepository.Received(1).GetOneRequiredAsync(
             Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string[]>());
         await _accountRepository.DidNotReceive().SaveChangesAsync();
         await _artistRepository.DidNotReceive().CreateAsync(Arg.Any<Artist>());
@@ -268,7 +271,7 @@ public class SpotifyPlaylistLinkServiceTests
     {
         FillPlaylists(_account, LinkedPlaylist.MaxPerAccount - 1);
         ReadReturns(Playlist(artists: [], trackCount: 0));
-        _playlistReadService.ReadAsync(OtherPlaylistInput)
+        _playlistReadService.ReadAsync(SpotifyPlaylistParser.Parse(OtherPlaylistInput))
             .Returns(new SpotifyPlaylistReadResult.Success(Playlist(
                 spotifyId: OtherPlaylistId,
                 artists: [],
@@ -280,7 +283,7 @@ public class SpotifyPlaylistLinkServiceTests
         Assert.That(first, Is.TypeOf<SpotifyPlaylistLinkResult.Linked>());
         Assert.That(second, Is.TypeOf<SpotifyPlaylistLinkResult.CapReached>());
         Assert.That(_account.LinkedPlaylists, Has.Count.EqualTo(LinkedPlaylist.MaxPerAccount));
-        await _playlistReadService.DidNotReceive().ReadAsync(OtherPlaylistInput);
+        await _playlistReadService.DidNotReceive().ReadAsync(SpotifyPlaylistParser.Parse(OtherPlaylistInput));
         await _accountRepository.Received(1).SaveChangesAsync();
     }
 
@@ -298,7 +301,7 @@ public class SpotifyPlaylistLinkServiceTests
                 phases.Add("spotify");
                 return new List<SpotifyArtistDto>();
             });
-        _unitOfWork.ExecuteSerializableTransactionAsync(Arg.Any<Func<Task>>())
+        _unitOfWork.ExecuteForAccountAsync(_accountId, Arg.Any<Func<Task>>())
             .Returns(async call =>
             {
                 phases.Add("db");
@@ -321,7 +324,7 @@ public class SpotifyPlaylistLinkServiceTests
         Assert.That(phases, Is.EqualTo(new[] { "spotify", "db" }));
         await _artistRepository.Received(1).CreateAsync(Arg.Any<Artist>());
         await _unitOfWork.Received(1)
-            .ExecuteSerializableTransactionAsync(Arg.Any<Func<Task>>());
+            .ExecuteForAccountAsync(_accountId, Arg.Any<Func<Task>>());
         _musicProfileProvider.DidNotReceive().Invalidate(Arg.Any<Guid>());
         await _musicProfileProvider.DidNotReceive().InvalidateForArtistsAsync(Arg.Any<IReadOnlyCollection<string>>());
     }
@@ -387,20 +390,20 @@ public class SpotifyPlaylistLinkServiceTests
     [Test]
     public async Task LinkAsync_ReturnsNotReadableWithoutWriting()
     {
-        _playlistReadService.ReadAsync(PlaylistInput).Returns(new SpotifyPlaylistReadResult.NotReadable());
+        _playlistReadService.ReadAsync(SpotifyPlaylistParser.Parse(PlaylistInput)).Returns(new SpotifyPlaylistReadResult.NotReadable());
 
         var result = await _service.LinkAsync(_accountId, PlaylistInput);
 
         Assert.That(result, Is.TypeOf<SpotifyPlaylistLinkResult.NotReadable>());
         await _accountRepository.DidNotReceive().SaveChangesAsync();
         await _unitOfWork.DidNotReceive()
-            .ExecuteSerializableTransactionAsync(Arg.Any<Func<Task>>());
+            .ExecuteForAccountAsync(_accountId, Arg.Any<Func<Task>>());
     }
 
     [Test]
     public async Task LinkAsync_ReturnsInvalidInputWithoutWriting()
     {
-        _playlistReadService.ReadAsync(PlaylistInput).Returns(new SpotifyPlaylistReadResult.InvalidInput());
+        _playlistReadService.ReadAsync(SpotifyPlaylistParser.Parse(PlaylistInput)).Returns(new SpotifyPlaylistReadResult.InvalidInput());
 
         var result = await _service.LinkAsync(_accountId, PlaylistInput);
 
@@ -432,9 +435,16 @@ public class SpotifyPlaylistLinkServiceTests
         await _genreRepository.Received(1).CreateAsync(Arg.Is<Genre>(genre => genre.Name == "Rock"));
     }
 
+    private void StubPreflight(Func<Account> loadAccount)
+    {
+        _accountRepository.QueryAsync(Arg.Any<Func<IQueryable<Account>, IQueryable<List<string>>>>())
+            .Returns(call => call.Arg<Func<IQueryable<Account>, IQueryable<List<string>>>>()(
+                new[] { loadAccount() }.AsQueryable()).ToList());
+    }
+
     private void ReadReturns(SpotifyPlaylistRead playlist)
     {
-        _playlistReadService.ReadAsync(PlaylistInput)
+        _playlistReadService.ReadAsync(SpotifyPlaylistParser.Parse(PlaylistInput))
             .Returns(new SpotifyPlaylistReadResult.Success(playlist));
     }
 

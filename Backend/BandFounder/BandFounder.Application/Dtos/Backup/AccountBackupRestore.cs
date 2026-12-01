@@ -1,9 +1,37 @@
+using BandFounder.Application.Exceptions;
 using BandFounder.Domain.Entities;
 
 namespace BandFounder.Application.Dtos.Backup;
 
 public static class AccountBackupRestore
 {
+    public static void ValidatePlaylists(AccountBackup backup, IReadOnlyList<AccountArtistBackup> artistLinks)
+    {
+        var playlistIds = new HashSet<string>();
+        foreach (var playlist in backup.LinkedPlaylists ?? [])
+        {
+            if (playlist is null || string.IsNullOrWhiteSpace(playlist.SpotifyId) || !playlistIds.Add(playlist.SpotifyId))
+            {
+                throw new BadRequestException("Backup contains a missing or duplicate linked playlist ID.");
+            }
+        }
+
+        foreach (var source in artistLinks.SelectMany(link => link.Sources))
+        {
+            var valid = source?.Kind switch
+            {
+                ArtistSourceKind.LinkedPlaylist =>
+                    source.LinkedPlaylistId is { } id && playlistIds.Contains(id),
+                ArtistSourceKind.Manual or ArtistSourceKind.SpotifySignIn => source.LinkedPlaylistId is null,
+                _ => false
+            };
+            if (!valid)
+            {
+                throw new BadRequestException("Backup contains an invalid artist source.");
+            }
+        }
+    }
+
     public static void ApplyMusicProfile(
         Account account,
         AccountBackup backup,
@@ -35,6 +63,11 @@ public static class AccountBackupRestore
         {
             foreach (var link in backup.ArtistLinks)
             {
+                if (link is null)
+                {
+                    throw new BadRequestException("Backup contains a missing artist link.");
+                }
+
                 yield return link.Sources is { Count: > 0 }
                     ? link
                     : new AccountArtistBackup

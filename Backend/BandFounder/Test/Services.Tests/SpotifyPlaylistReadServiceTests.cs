@@ -35,7 +35,7 @@ public class SpotifyPlaylistReadServiceTests
     [Test]
     public async Task ReadAsync_ReturnsInvalidInputForGarbage()
     {
-        var result = await _service.ReadAsync("not-a-playlist");
+        var result = await _service.ReadAsync(SpotifyPlaylistParser.Parse("not-a-playlist"));
 
         Assert.That(result, Is.TypeOf<SpotifyPlaylistReadResult.InvalidInput>());
         await _spotifyClient.DidNotReceive()
@@ -48,7 +48,7 @@ public class SpotifyPlaylistReadServiceTests
         _spotifyClient.GetPlaylistAsync("token", Arg.Any<SpotifyPlaylistId>(), Market)
             .Returns((SpotifyPlaylistRead?)null);
 
-        var result = await _service.ReadAsync(PlaylistId);
+        var result = await _service.ReadAsync(SpotifyPlaylistParser.Parse(PlaylistId));
 
         Assert.That(result, Is.TypeOf<SpotifyPlaylistReadResult.NotReadable>());
     }
@@ -66,7 +66,7 @@ public class SpotifyPlaylistReadServiceTests
                 TruncatedAtTrackCap = false
             });
 
-        var result = await _service.ReadAsync(PlaylistId);
+        var result = await _service.ReadAsync(SpotifyPlaylistParser.Parse(PlaylistId));
 
         Assert.That(result, Is.TypeOf<SpotifyPlaylistReadResult.Success>());
         var success = (SpotifyPlaylistReadResult.Success)result;
@@ -89,7 +89,7 @@ public class SpotifyPlaylistReadServiceTests
                 TruncatedAtTrackCap = false
             });
 
-        var result = await _service.ReadAsync("https://spotify.link/abc123");
+        var result = await _service.ReadAsync(SpotifyPlaylistParser.Parse("https://spotify.link/abc123"));
 
         Assert.That(result, Is.TypeOf<SpotifyPlaylistReadResult.Success>());
         await _shortLinkResolver.Received(1).ResolveAsync(Arg.Is<Uri>(uri => uri.Host == "spotify.link"));
@@ -100,7 +100,7 @@ public class SpotifyPlaylistReadServiceTests
     {
         _shortLinkResolver.ResolveAsync(Arg.Any<Uri>()).Returns((SpotifyPlaylistId?)null);
 
-        var result = await _service.ReadAsync("https://spotify.link/abc123");
+        var result = await _service.ReadAsync(SpotifyPlaylistParser.Parse("https://spotify.link/abc123"));
 
         Assert.That(result, Is.TypeOf<SpotifyPlaylistReadResult.NotReadable>());
         await _spotifyClient.DidNotReceive()
@@ -126,7 +126,7 @@ public class SpotifyPlaylistReadServiceTests
                 TruncatedAtTrackCap = false
             });
 
-        await _service.ReadAsync(PlaylistId);
+        await _service.ReadAsync(SpotifyPlaylistParser.Parse(PlaylistId));
 
         await _spotifyClient.Received(1).GetPlaylistAsync("token", Arg.Any<SpotifyPlaylistId>(), market);
     }

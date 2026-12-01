@@ -1,4 +1,5 @@
 using System.Globalization;
+using BandFounder.Domain.Exceptions;
 using BandFounder.Domain.Entities;
 using BandFounder.Domain.Repositories;
 using BandFounder.Infrastructure.Spotify;
@@ -65,21 +66,23 @@ public class SpotifyPlaylistLinkService(
 {
     private static readonly string[] AccountIncludes =
     [
-        nameof(Account.Artists),
-        nameof(Account.ArtistLinks),
         "ArtistLinks.Sources",
         nameof(Account.LinkedPlaylists)
     ];
 
     public async Task<SpotifyPlaylistLinkResult> LinkAsync(Guid accountId, string input)
     {
-        var earlyReject = await TryRejectKnownPlaylistAsync(accountId, input);
-        if (earlyReject is not null)
+        var parsed = SpotifyPlaylistParser.Parse(input);
+        if (parsed is SpotifyPlaylistParseResult.PlaylistId direct)
         {
-            return earlyReject;
+            var rejection = await ReadPreflightAsync(accountId, direct.Id.Value);
+            if (rejection is not null)
+            {
+                return rejection;
+            }
         }
 
-        var read = await playlistReadService.ReadAsync(input);
+        var read = await playlistReadService.ReadAsync(parsed);
         return read switch
         {
             SpotifyPlaylistReadResult.Success success => await LinkReadPlaylistAsync(accountId, success.Playlist),
@@ -88,15 +91,13 @@ public class SpotifyPlaylistLinkService(
         };
     }
 
-    private async Task<SpotifyPlaylistLinkResult?> TryRejectKnownPlaylistAsync(Guid accountId, string input)
+    private async Task<SpotifyPlaylistLinkResult?> ReadPreflightAsync(Guid accountId, string playlistId)
     {
-        return SpotifyPlaylistParser.Parse(input) switch
-        {
-            SpotifyPlaylistParseResult.PlaylistId playlistId =>
-                RejectIfCannotLink(await LoadAccountAsync(accountId), playlistId.Id.Value),
-            SpotifyPlaylistParseResult.ShortLink => null,
-            SpotifyPlaylistParseResult.Invalid => null,
-        };
+        var accounts = await accountRepository.QueryAsync(query => query
+            .Where(account => account.Id == accountId)
+            .Select(account => account.LinkedPlaylists.Select(playlist => playlist.SpotifyId).ToList()));
+        var ids = accounts.SingleOrDefault() ?? throw new ItemNotFoundException("Account not found.");
+        return RejectIfCannotLink(ids.Contains(playlistId), ids.Count);
     }
 
     private async Task<SpotifyPlaylistLinkResult> LinkReadPlaylistAsync(
@@ -111,7 +112,7 @@ public class SpotifyPlaylistLinkService(
 
         SpotifyPlaylistLinkResult? result = null;
         IReadOnlyCollection<string> enrichedArtistIds = [];
-        await unitOfWork.ExecuteSerializableTransactionAsync(async () =>
+        await unitOfWork.ExecuteForAccountAsync(accountId, async () =>
         {
             (result, enrichedArtistIds) = await PersistLinkedPlaylistAsync(
                 accountId, playlist, uniqueArtists, spotifyArtists);
@@ -128,15 +129,23 @@ public class SpotifyPlaylistLinkService(
 
     public async Task<bool> UnlinkAsync(Guid accountId, string spotifyId)
     {
-        var account = await LoadAccountAsync(accountId);
-        if (!account.UnlinkPlaylist(spotifyId))
+        var unlinked = false;
+        await unitOfWork.ExecuteForAccountAsync(accountId, async () =>
         {
-            return false;
+            var account = await LoadAccountAsync(accountId);
+            unlinked = account.UnlinkPlaylist(spotifyId);
+            if (unlinked)
+            {
+                await accountRepository.SaveChangesAsync();
+            }
+        });
+
+        if (unlinked)
+        {
+            musicProfileProvider.Invalidate(accountId);
         }
 
-        await accountRepository.SaveChangesAsync();
-        musicProfileProvider.Invalidate(accountId);
-        return true;
+        return unlinked;
     }
 
     private async Task<(SpotifyPlaylistLinkResult Result, IReadOnlyCollection<string> EnrichedArtistIds)> PersistLinkedPlaylistAsync(
@@ -146,12 +155,15 @@ public class SpotifyPlaylistLinkService(
         IReadOnlyDictionary<string, SpotifyArtistDto> spotifyArtists)
     {
         var account = await LoadAccountAsync(accountId);
-        var reject = RejectIfCannotLink(account, playlist.SpotifyId);
+        var reject = RejectIfCannotLink(
+            account.LinkedPlaylists.Any(linked => linked.SpotifyId == playlist.SpotifyId),
+            account.LinkedPlaylists.Count);
         if (reject is not null)
         {
             return (reject, []);
         }
 
+        await unitOfWork.LockArtistCatalogAsync();
         var results = await artistRepository.GetOrCreateManyAsync(
             genreRepository,
             uniqueArtists.Select(artist => ToArtistData(artist, spotifyArtists.GetValueOrDefault(artist.Id))).ToList());
@@ -183,7 +195,9 @@ public class SpotifyPlaylistLinkService(
 
     /// <summary>Prefers the full Spotify profile. Falls back to the name listed on the playlist.</summary>
     private static ArtistData ToArtistData(SpotifyPlaylistArtist playlistArtist, SpotifyArtistDto? spotifyArtist) =>
-        new(playlistArtist.Id, string.IsNullOrWhiteSpace(spotifyArtist?.Name) ? playlistArtist.Name : spotifyArtist.Name)
+        ArtistData.FromSpotify(
+            playlistArtist.Id,
+            string.IsNullOrWhiteSpace(spotifyArtist?.Name) ? playlistArtist.Name : spotifyArtist.Name) with
         {
             Genres = spotifyArtist?.Genres ?? [],
             Popularity = spotifyArtist?.Popularity ?? 0
@@ -195,14 +209,14 @@ public class SpotifyPlaylistLinkService(
             keyPropertyName: nameof(Account.Id),
             includeProperties: AccountIncludes);
 
-    private static SpotifyPlaylistLinkResult? RejectIfCannotLink(Account account, string spotifyId)
+    private static SpotifyPlaylistLinkResult? RejectIfCannotLink(bool isLinked, int count)
     {
-        if (account.LinkedPlaylists.Any(linked => linked.SpotifyId == spotifyId))
+        if (isLinked)
         {
             return new SpotifyPlaylistLinkResult.Duplicate();
         }
 
-        if (account.LinkedPlaylists.Count >= LinkedPlaylist.MaxPerAccount)
+        if (count >= LinkedPlaylist.MaxPerAccount)
         {
             return new SpotifyPlaylistLinkResult.CapReached();
         }

@@ -173,6 +173,46 @@ public class BackupEndpointTrustedMaintenanceTests : IntegrationTestBase
         Assert.That(link.Sources.Single().ToSource(), Is.EqualTo(ArtistSource.Manual()));
     }
 
+    [Test]
+    public async Task RestoreBackup_WhenArtistSourceReferencesMissingPlaylist_RollsBackCatalogAndAccounts()
+    {
+        const string artistId = "backup-orphan-artist";
+        using var response = await Client.PostAsJsonAsync("/api/backup", new
+        {
+            accounts = new[]
+            {
+                new
+                {
+                    name = "listener",
+                    email = "listener@example.com",
+                    musicianRoles = Array.Empty<string>(),
+                    artists = Array.Empty<string>(),
+                    artistLinks = new[]
+                    {
+                        new
+                        {
+                            artistId,
+                            name = "Orphan",
+                            sources = new[]
+                            {
+                                new { kind = "LinkedPlaylist", linkedPlaylistId = StubSpotifyPlaylists.Id(0) }
+                            }
+                        }
+                    }
+                }
+            },
+            artists = new[] { new { id = artistId, name = "Orphan", genres = Array.Empty<string>() } }
+        });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("invalid artist source"));
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+        Assert.That(await db.Artists.AnyAsync(artist => artist.Id == artistId), Is.False);
+        Assert.That(await db.Accounts.AnyAsync(), Is.False);
+        Assert.That(await db.AccountArtists.AnyAsync(), Is.False);
+    }
+
     private Task<HttpResponseMessage> RestoreAccountAsync(
         string name,
         string email,

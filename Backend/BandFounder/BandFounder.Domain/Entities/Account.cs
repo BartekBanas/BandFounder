@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace BandFounder.Domain.Entities;
@@ -72,11 +72,6 @@ public class Account : Entity
         };
         ArtistLinks.Add(link);
 
-        if (!Artists.Any(held => held.Id == artist.Id))
-        {
-            Artists.Add(artist);
-        }
-
         link.AddSource(source);
         return true;
     }
@@ -97,7 +92,6 @@ public class Account : Entity
     public void ClearMusicProfile()
     {
         ArtistLinks.Clear();
-        Artists.Clear();
         LinkedPlaylists.Clear();
     }
 
@@ -107,18 +101,8 @@ public class Account : Entity
         {
             if (!link.DropSource(source))
             {
-                DropArtistLink(link);
+                ArtistLinks.Remove(link);
             }
-        }
-    }
-
-    private void DropArtistLink(AccountArtist link)
-    {
-        ArtistLinks.Remove(link);
-        var artist = Artists.FirstOrDefault(held => held.Id == link.ArtistId);
-        if (artist is not null)
-        {
-            Artists.Remove(artist);
         }
     }
 }

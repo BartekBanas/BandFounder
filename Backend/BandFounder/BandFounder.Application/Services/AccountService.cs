@@ -1,4 +1,4 @@
-﻿using System.Linq.Expressions;
+using System.Linq.Expressions;
 using BandFounder.Application.Dtos;
 using BandFounder.Application.Dtos.Accounts;
 using BandFounder.Application.Exceptions;
@@ -136,8 +136,6 @@ public class AccountService : IAccountService
             includeProperties:
             [
                 nameof(Account.Artists), "Artists.Genres",
-                nameof(Account.ArtistLinks), "ArtistLinks.Artist", "ArtistLinks.Sources",
-                nameof(Account.LinkedPlaylists),
                 nameof(Account.Chatrooms), nameof(Account.MusicianRoles), nameof(Account.SpotifyTokens)
             ]);
     }
@@ -517,49 +515,54 @@ public class AccountService : IAccountService
 
     public async Task ClearUserMusicProfile(Guid? accountId = null)
     {
-        accountId ??= _authenticationService.GetUserId();
-        var account = await GetDetailedAccount(accountId);
-
-        if (account.SpotifyTokens is not null)
+        var id = accountId ?? _authenticationService.GetUserId();
+        await _unitOfWork.ExecuteForAccountAsync(id, async () =>
         {
-            await _spotifyTokensRepository.DeleteOneAsync(account.SpotifyTokens.AccountId);
-        }
+            var account = await GetDetailedAccount(id,
+                nameof(Account.ArtistLinks), nameof(Account.LinkedPlaylists), nameof(Account.SpotifyTokens));
+            if (account.SpotifyTokens is not null)
+            {
+                await _spotifyTokensRepository.DeleteOneAsync(id);
+            }
 
-        account.ClearMusicProfile();
-
-        await _accountRepository.SaveChangesAsync();
-        _musicProfileProvider.Invalidate(accountId.Value);
+            account.ClearMusicProfile();
+            await _accountRepository.SaveChangesAsync();
+        });
+        _musicProfileProvider.Invalidate(id);
     }
 
     public async Task AddArtist(Guid accountId, string artistName)
     {
-        var account = await GetDetailedAccount(accountId);
-        if (account.Id != _authenticationService.GetUserId())
+        if (accountId != _authenticationService.GetUserId())
         {
             throw new ForbiddenException("You cannot add artists to this account");
         }
 
-        if (account.HeldArtists().Any(artist => artist.Name == artistName))
+        await _unitOfWork.ExecuteForAccountAsync(accountId, async () =>
         {
-            throw new BadRequestException($"Artist {artistName} is already linked to this account");
-        }
-        
-        Artist artist;
-        try
-        {
-            artist = await _artistRepository.GetOrCreateAsync(artistName);
-        }
-        catch (ArgumentException exception)
-        {
-            throw new BadRequestException(exception.Message);
-        }
-        
-        account.HoldArtist(artist, ArtistSource.Manual());
+            await _unitOfWork.LockArtistCatalogAsync();
+            var account = await GetDetailedAccount(accountId, "ArtistLinks.Artist", "ArtistLinks.Sources");
+            if (account.HeldArtists().Any(artist => artist.Name == artistName))
+            {
+                throw new BadRequestException($"Artist {artistName} is already linked to this account");
+            }
 
-        await _accountRepository.SaveChangesAsync();
+            Artist artist;
+            try
+            {
+                artist = await _artistRepository.ResolveManualArtistAsync(artistName);
+            }
+            catch (ArgumentException exception)
+            {
+                throw new BadRequestException(exception.Message);
+            }
+
+            account.HoldArtist(artist, ArtistSource.Manual());
+            await _accountRepository.SaveChangesAsync();
+        });
         _musicProfileProvider.Invalidate(accountId);
     }
-    
+
     public async Task UpdateProfilePicture(Guid accountId, IFormFile file)
     {
         if (accountId != _authenticationService.GetUserId())

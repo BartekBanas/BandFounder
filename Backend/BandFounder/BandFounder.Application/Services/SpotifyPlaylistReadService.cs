@@ -22,7 +22,7 @@ public static class SpotifyPlaylistReadErrors
 
 public interface ISpotifyPlaylistReadService
 {
-    Task<SpotifyPlaylistReadResult> ReadAsync(string input);
+    Task<SpotifyPlaylistReadResult> ReadAsync(SpotifyPlaylistParseResult input);
 }
 
 public class SpotifyPlaylistReadService(
@@ -32,10 +32,9 @@ public class SpotifyPlaylistReadService(
     IOptions<SpotifyPlaylistReadOptions> options)
     : ISpotifyPlaylistReadService
 {
-    public async Task<SpotifyPlaylistReadResult> ReadAsync(string input)
+    public async Task<SpotifyPlaylistReadResult> ReadAsync(SpotifyPlaylistParseResult input)
     {
-        var parsed = SpotifyPlaylistParser.Parse(input);
-        return parsed switch
+        return input switch
         {
             SpotifyPlaylistParseResult.Invalid => new SpotifyPlaylistReadResult.InvalidInput(),
             SpotifyPlaylistParseResult.PlaylistId playlistId => await FetchAsync(playlistId.Id),
@@ -58,7 +57,7 @@ public class SpotifyPlaylistReadService(
     {
         var accessToken = await tokenProvider.GetAccessTokenAsync();
         var playlist = await spotifyClient.GetPlaylistAsync(accessToken, playlistId, options.Value.Market);
-        if (playlist is null)
+        if (playlist is null || playlist.SpotifyId != playlistId.Value)
         {
             return new SpotifyPlaylistReadResult.NotReadable();
         }

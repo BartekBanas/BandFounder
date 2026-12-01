@@ -43,7 +43,7 @@ public class BackupController : Controller
     [HttpGet]
     public async Task<IActionResult> GetBackup([FromQuery] bool? profilePictures = false)
     {
-        var artists = (await _artistRepository.GetAsync()).ToBackupDto();
+        var artists = (await _artistRepository.GetAsync(includeProperties: nameof(Artist.Genres))).ToBackupDto();
         
         List<AccountBackup> accountsBackup = [];
         var accounts = await _accountService.GetAccountsAsync();
@@ -51,7 +51,6 @@ public class BackupController : Controller
         {
             var propertiesToBackup = new List<string>
             {
-                nameof(Account.Artists), "Artists.Genres", nameof(Account.ArtistLinks),
                 "ArtistLinks.Sources", "ArtistLinks.Artist", nameof(Account.LinkedPlaylists),
                 nameof(Account.Chatrooms), nameof(Account.MusicianRoles), nameof(Account.SpotifyTokens),
                 nameof(Account.NotificationPreferences)
@@ -96,10 +95,11 @@ public class BackupController : Controller
     {
         IReadOnlyCollection<string> enrichedArtistIds = [];
 
-        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        await _unitOfWork.ExecuteArtistCatalogWriteAsync(async () =>
         {
-            enrichedArtistIds = await RestoreArtists(backupDto.Artists);
-            await RestoreAccounts(backupDto.Accounts);
+            var legacyIds = new Dictionary<string, string>(StringComparer.Ordinal);
+            enrichedArtistIds = await RestoreArtists(backupDto.Artists, legacyIds);
+            await RestoreAccounts(backupDto.Accounts, legacyIds);
             await _accountRepository.SaveChangesAsync();
         });
 
@@ -108,26 +108,32 @@ public class BackupController : Controller
         return Ok();
     }
 
-    private async Task<IReadOnlyCollection<string>> RestoreArtists(IEnumerable<ArtistBackup> artists)
+    private async Task<IReadOnlyCollection<string>> RestoreArtists(
+        IEnumerable<ArtistBackup> artists, Dictionary<string, string> legacyIds)
     {
-        var results = await _artistRepository.GetOrCreateManyAsync(
-            _genreRepository,
-            artists
-                .Select(artist => new ArtistData(artist.Id, artist.Name)
-                {
-                    Genres = artist.Genres ?? [],
-                    Popularity = artist.Popularity,
-                    AllowNameFallback = false
-                })
-                .ToList());
+        var inputs = artists.Select(artist => new ArtistData(BackupArtistId(artist.Id), artist.Name)
+        {
+            Genres = artist.Genres ?? [],
+            Popularity = artist.Popularity
+        }).ToList();
+        var results = await _artistRepository.GetOrCreateManyAsync(_genreRepository, inputs);
 
-        // Save the catalog before resolving account artist links.
+        // Persist the catalog before looking up account artist links.
         await _artistRepository.SaveChangesAsync();
+
+        foreach (var (input, result) in inputs.Zip(results))
+        {
+            if (input.Id is null)
+            {
+                legacyIds.TryAdd(input.Name, result.Artist.Id);
+            }
+        }
 
         return results.Where(result => result.GenresAdded).Select(result => result.Artist.Id).ToHashSet();
     }
 
-    private async Task RestoreAccounts(IEnumerable<AccountBackup> accounts)
+    private async Task RestoreAccounts(
+        IEnumerable<AccountBackup> accounts, Dictionary<string, string> legacyIds)
     {
         foreach (var accountBackup in accounts)
         {
@@ -139,6 +145,9 @@ public class BackupController : Controller
                 continue;
             }
             
+            var artistLinks = AccountBackupRestore.ArtistLinksToRestore(accountBackup).ToList();
+            AccountBackupRestore.ValidatePlaylists(accountBackup, artistLinks);
+
             var id = Guid.NewGuid();
             
             var account = new Account
@@ -174,14 +183,21 @@ public class BackupController : Controller
                 }
             };
             
-            var artistLinks = AccountBackupRestore.ArtistLinksToRestore(accountBackup).ToList();
-            var artistData = artistLinks.Select(link => new ArtistData(link.ArtistId, link.Name)
-            {
-                AllowNameFallback = false
-            }).ToList();
+            var artistData = artistLinks.Select(link =>
+                new ArtistData(BackupArtistId(link.ArtistId) ?? legacyIds.GetValueOrDefault(link.Name), link.Name))
+                .ToList();
             var (artists, _) = await _artistRepository.ResolveManyAsync(artistData);
             await _artistRepository.SaveChangesAsync();
-            AccountBackupRestore.ApplyMusicProfile(account, accountBackup, artistLinks.Zip(artists));
+            var resolvedLinks = artistLinks.Zip(artists).ToList();
+            foreach (var (link, artist) in resolvedLinks)
+            {
+                if (BackupArtistId(link.ArtistId) is null)
+                {
+                    legacyIds.TryAdd(link.Name, artist.Id);
+                }
+            }
+
+            AccountBackupRestore.ApplyMusicProfile(account, accountBackup, resolvedLinks);
             
             // Restoring account's musician roles
             foreach (var musicianRole in accountBackup.MusicianRoles)
@@ -197,6 +213,8 @@ public class BackupController : Controller
         }
     }
     
+    private static string? BackupArtistId(string? id) => string.IsNullOrWhiteSpace(id) ? null : id;
+
     private async Task RestoreUsersListings(IEnumerable<ListingCreateDto> listings, Guid accountId)
     {
         foreach (var listingDto in listings)

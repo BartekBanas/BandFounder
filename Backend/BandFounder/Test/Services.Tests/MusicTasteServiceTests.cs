@@ -148,7 +148,7 @@ public class MusicTasteServiceTests
             new Artist()
             {
                 Id = "Artist3",
-                Name = "Artist3"
+                Name = "Artist1"
             }
         ];
 

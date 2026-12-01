@@ -93,8 +93,8 @@ public static class RepositoriesExtensions
     }
 
     /// <summary>
-    /// Matches each input by ID, then by name if allowed, or adds a new artist,
-    /// using a single query for the whole batch. Returns artists in input order and the set of preexisting artists. Does not save.
+    /// Matches identified artists by ID. For name-only inputs, reuses a unique name match
+    /// or creates one entry per unresolved name. Returns artists in input order and the set of preexisting artists. Does not save.
     /// Matching is against the catalog as loaded, so a rename done later by <see cref="Artist.Enrich"/>
     /// does not affect which artist a later input in the same batch resolves to.
     /// </summary>
@@ -111,34 +111,33 @@ public static class RepositoriesExtensions
             return ([], []);
         }
 
-        var spotifyIds = artistData.Select(data => data.SpotifyId).OfType<string>().Distinct().ToList();
-        var names = artistData
-            .Where(data => data.SpotifyId is null || data.AllowNameFallback)
-            .Select(data => data.Name)
-            .Distinct()
-            .ToList();
+        var ids = artistData.Select(data => data.Id).OfType<string>().Distinct().ToList();
+        var names = artistData.Where(data => data.Id is null).Select(data => data.Name).Distinct().ToList();
         var known = (await artistRepository.GetAsync(
-                artist => spotifyIds.Contains(artist.Id) || names.Contains(artist.Name),
+                artist => ids.Contains(artist.Id) || names.Contains(artist.Name),
                 includeProperties: nameof(Artist.Genres)))
             .ToList();
         var byId = known.ToDictionary(artist => artist.Id);
-        var byName = known.GroupBy(artist => artist.Name).ToDictionary(group => group.Key, group => group.First());
+        var byName = known.GroupBy(artist => artist.Name)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single());
 
         var artists = new List<Artist>(artistData.Count);
         foreach (var data in artistData)
         {
-            var spotifyId = data.SpotifyId;
-            var artist = (spotifyId is not null ? byId.GetValueOrDefault(spotifyId) : null)
-                         ?? (spotifyId is null || data.AllowNameFallback
-                             ? byName.GetValueOrDefault(data.Name)
-                             : null);
+            var artist = data.Id is { } id
+                ? byId.GetValueOrDefault(id)
+                : byName.GetValueOrDefault(data.Name);
 
             if (artist is null)
             {
-                artist = new Artist { Id = spotifyId ?? Guid.NewGuid().ToString(), Name = data.Name };
+                artist = new Artist { Id = data.Id ?? Guid.NewGuid().ToString(), Name = data.Name };
                 await artistRepository.CreateAsync(artist);
                 byId.Add(artist.Id, artist);
-                byName.TryAdd(artist.Name, artist);
+                if (data.Id is null)
+                {
+                    byName.Add(data.Name, artist);
+                }
             }
 
             artists.Add(artist);
@@ -184,19 +183,16 @@ public static class RepositoriesExtensions
         return artists.Select(artist => new ArtistUpsertResult(artist, enrichedArtists.Contains(artist))).ToList();
     }
 
-    public static async Task<Artist> GetOrCreateAsync(this IRepository<Artist> artistRepository, string artistName)
+    public static async Task<Artist> ResolveManualArtistAsync(this IRepository<Artist> repository, string name)
     {
-        return (await artistRepository.GetOrCreateAsync(new[] { artistName })).Single();
-    }
-
-    public static async Task<IEnumerable<Artist>> GetOrCreateAsync(this IRepository<Artist> artistRepository,
-        IEnumerable<string> artistNames)
-    {
-        var (artists, _) = await artistRepository.ResolveManyAsync(
-            artistNames.Select(name => new ArtistData(null, name)).ToList());
-        await artistRepository.SaveChangesAsync();
-
-        return artists;
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var matches = (await repository.GetAsync(artist => artist.Name == name)).ToList();
+        return matches.Count switch
+        {
+            0 => await repository.CreateAsync(new Artist { Id = Guid.NewGuid().ToString(), Name = name }),
+            1 => matches[0],
+            _ => throw new ArgumentException($"Several artists are named {name}.")
+        };
     }
 
     public static string NormalizeName(this string input)
