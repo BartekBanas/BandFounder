@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -11,6 +11,12 @@ namespace BandFounder.Api.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<Guid>(
+                name: "ConnectionGeneration",
+                table: "SpotifyTokens",
+                type: "uuid",
+                nullable: false);
+
             migrationBuilder.CreateTable(
                 name: "AccountArtistSource",
                 columns: table => new
@@ -67,11 +73,18 @@ namespace BandFounder.Api.Migrations
                 unique: true,
                 filter: "\"LinkedPlaylistId\" IS NOT NULL");
 
-            migrationBuilder.Sql("""
-                INSERT INTO "AccountArtistSource" ("Id", "AccountsId", "ArtistsId", "Kind", "LinkedPlaylistId")
-                SELECT gen_random_uuid(), "AccountsId", "ArtistsId", 'Manual', NULL
-                FROM "AccountArtist";
-                """);
+            migrationBuilder.CreateIndex(
+                name: "IX_AccountArtistSource_AccountsId_LinkedPlaylistId",
+                table: "AccountArtistSource",
+                columns: new[] { "AccountsId", "LinkedPlaylistId" });
+
+            migrationBuilder.AddForeignKey(
+                name: "FK_AccountArtistSource_LinkedPlaylist_AccountsId_LinkedPlaylis~",
+                table: "AccountArtistSource",
+                columns: new[] { "AccountsId", "LinkedPlaylistId" },
+                principalTable: "LinkedPlaylist",
+                principalColumns: new[] { "AccountId", "SpotifyId" },
+                onDelete: ReferentialAction.Cascade);
         }
 
         /// <inheritdoc />
@@ -82,6 +95,10 @@ namespace BandFounder.Api.Migrations
 
             migrationBuilder.DropTable(
                 name: "LinkedPlaylist");
+
+            migrationBuilder.DropColumn(
+                name: "ConnectionGeneration",
+                table: "SpotifyTokens");
         }
     }
 }

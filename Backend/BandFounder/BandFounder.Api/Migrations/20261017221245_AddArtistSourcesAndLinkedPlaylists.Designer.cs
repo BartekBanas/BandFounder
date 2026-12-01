@@ -144,6 +144,8 @@ namespace BandFounder.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AccountId", "LinkedPlaylistId");
+
                     b.HasIndex("AccountId", "ArtistId", "Kind")
                         .IsUnique()
                         .HasFilter("\"LinkedPlaylistId\" IS NULL");
@@ -733,6 +735,9 @@ namespace BandFounder.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("ConnectionGeneration")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("ExpirationDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -816,6 +821,11 @@ namespace BandFounder.Api.Migrations
                         .HasForeignKey("AccountId", "ArtistId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("BandFounder.Domain.Entities.LinkedPlaylist", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId", "LinkedPlaylistId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("AccountArtist");
                 });
