@@ -218,6 +218,47 @@ public class SpotifyPlaylistLinkTests : IntegrationTestBase
     }
 
     [Test]
+    public async Task Link_WhenExistingPlaylistChangesDuringSpotifyRead_UsesCurrentPlaylistCount()
+    {
+        var token = await RegisterAsync("refreshlinks", "refreshlinks@example.com");
+        AuthenticateAs(token);
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+        var accountId = await db.Accounts.Select(account => account.Id).SingleAsync();
+        await SeedLinkedPlaylistsAsync(accountId, count: LinkedPlaylist.MaxPerAccount - 1);
+
+        var reader = (StubSpotifyPlaylistReadService)Services.GetRequiredService<ISpotifyPlaylistReadService>();
+        reader.BeforeReadAsync = async () =>
+        {
+            await db.LinkedPlaylists.Where(playlist => playlist.SpotifyId == StubSpotifyPlaylists.Id(0))
+                .ExecuteDeleteAsync();
+            db.LinkedPlaylists.Add(new LinkedPlaylist
+            {
+                AccountId = accountId,
+                SpotifyId = StubSpotifyPlaylists.Id(40),
+                Name = "Replacement",
+                LinkedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        };
+
+        try
+        {
+            using var response = await Client.PostAsJsonAsync("/api/spotify/playlists/link", new
+            {
+                input = StubSpotifyPlaylists.Url(41)
+            });
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            reader.BeforeReadAsync = null;
+        }
+
+        Assert.That(await db.LinkedPlaylists.CountAsync(), Is.EqualTo(LinkedPlaylist.MaxPerAccount));
+    }
+
+    [Test]
     public async Task Unlink_UnknownPlaylist_ReturnsNotFound()
     {
         var token = await RegisterAsync("unlink404", "unlink404@example.com");

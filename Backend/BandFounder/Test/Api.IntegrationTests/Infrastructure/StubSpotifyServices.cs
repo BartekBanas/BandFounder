@@ -18,17 +18,21 @@ public static class StubSpotifyPlaylists
 
 public sealed class StubSpotifyPlaylistReadService : ISpotifyPlaylistReadService
 {
-    public Task<SpotifyPlaylistReadResult> ReadAsync(string input)
+    public Func<Task>? BeforeReadAsync { get; set; }
+
+    public async Task<SpotifyPlaylistReadResult> ReadAsync(SpotifyPlaylistParseResult input)
     {
-        return SpotifyPlaylistParser.Parse(input) switch
+        if (BeforeReadAsync is { } beforeRead)
         {
-            SpotifyPlaylistParseResult.Invalid =>
-                Task.FromResult<SpotifyPlaylistReadResult>(new SpotifyPlaylistReadResult.InvalidInput()),
-            SpotifyPlaylistParseResult.ShortLink =>
-                Task.FromResult<SpotifyPlaylistReadResult>(new SpotifyPlaylistReadResult.NotReadable()),
+            await beforeRead();
+        }
+
+        return input switch
+        {
+            SpotifyPlaylistParseResult.Invalid => new SpotifyPlaylistReadResult.InvalidInput(),
+            SpotifyPlaylistParseResult.ShortLink => new SpotifyPlaylistReadResult.NotReadable(),
             SpotifyPlaylistParseResult.PlaylistId playlistId =>
-                Task.FromResult<SpotifyPlaylistReadResult>(new SpotifyPlaylistReadResult.Success(
-                    Playlist(playlistId.Id.Value))),
+                new SpotifyPlaylistReadResult.Success(Playlist(playlistId.Id.Value)),
         };
     }
 

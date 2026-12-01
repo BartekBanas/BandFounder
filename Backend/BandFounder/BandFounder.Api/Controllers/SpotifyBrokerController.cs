@@ -145,7 +145,7 @@ public class SpotifyBrokerController : ControllerBase
     [HttpPost("spotify/playlists/read")]
     public async Task<IActionResult> ReadPublicPlaylist([FromBody] ReadSpotifyPlaylistRequest request)
     {
-        var result = await _spotifyPlaylistReadService.ReadAsync(request.Input);
+        var result = await _spotifyPlaylistReadService.ReadAsync(SpotifyPlaylistParser.Parse(request.Input));
         return result switch
         {
             SpotifyPlaylistReadResult.Success success => Ok(success.Playlist),
