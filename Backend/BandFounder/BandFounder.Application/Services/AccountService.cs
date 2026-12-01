@@ -1,4 +1,4 @@
-﻿using System.Linq.Expressions;
+using System.Linq.Expressions;
 using BandFounder.Application.Dtos;
 using BandFounder.Application.Dtos.Accounts;
 using BandFounder.Application.Exceptions;
@@ -547,7 +547,7 @@ public class AccountService : IAccountService
         Artist artist;
         try
         {
-            artist = await _artistRepository.GetOrCreateAsync(artistName);
+            artist = await _artistRepository.ResolveManualArtistAsync(artistName);
         }
         catch (ArgumentException exception)
         {

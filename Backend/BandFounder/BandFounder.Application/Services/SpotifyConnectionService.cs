@@ -173,7 +173,7 @@ public class SpotifyConnectionService(
     public async Task<List<SpotifyArtistDto>> SaveRelevantArtists(Guid userId)
     {
         var userArtists = await RetrieveSpotifyUsersArtistsAsync(userId);
-        var artistData = userArtists.Select(artist => new ArtistData(artist.Id, artist.Name)
+        var artistData = userArtists.Select(artist => ArtistData.FromSpotify(artist.Id, artist.Name) with
         {
             Genres = artist.Genres,
             Popularity = artist.Popularity

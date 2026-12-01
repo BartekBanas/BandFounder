@@ -183,7 +183,9 @@ public class SpotifyPlaylistLinkService(
 
     /// <summary>Prefers the full Spotify profile. Falls back to the name listed on the playlist.</summary>
     private static ArtistData ToArtistData(SpotifyPlaylistArtist playlistArtist, SpotifyArtistDto? spotifyArtist) =>
-        new(playlistArtist.Id, string.IsNullOrWhiteSpace(spotifyArtist?.Name) ? playlistArtist.Name : spotifyArtist.Name)
+        ArtistData.FromSpotify(
+            playlistArtist.Id,
+            string.IsNullOrWhiteSpace(spotifyArtist?.Name) ? playlistArtist.Name : spotifyArtist.Name) with
         {
             Genres = spotifyArtist?.Genres ?? [],
             Popularity = spotifyArtist?.Popularity ?? 0

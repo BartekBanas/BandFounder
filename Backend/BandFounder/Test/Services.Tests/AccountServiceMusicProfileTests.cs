@@ -26,10 +26,8 @@ public class AccountServiceMusicProfileTests
             Arg.Any<object>(),
             Arg.Any<string>(),
             Arg.Any<string[]>()).Returns(account);
-        artistRepository.GetOneAsync(
-                Arg.Any<System.Linq.Expressions.Expression<Func<Artist, bool>>>(),
-                Arg.Any<string[]>())
-            .Returns((Artist?)null);
+        artistRepository.GetAsync(null, null, Arg.Any<string[]>()).ReturnsForAnyArgs(Array.Empty<Artist>());
+        artistRepository.CreateAsync(Arg.Any<Artist>()).Returns(call => call.Arg<Artist>());
         authenticationService.GetUserId().Returns(accountId);
         var service = CreateService(
             accountRepository,

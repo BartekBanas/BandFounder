@@ -251,7 +251,7 @@ public class RepositoriesExtensionsTests
 
         var (result, _) = await _artistRepository.ResolveManyAsync(
         [
-            new ArtistData("spotify:artist:id-1", "Whatever"),
+            ArtistData.FromSpotify("spotify:artist:id-1", "Whatever"),
             new ArtistData(null, "Second"),
             new ArtistData("id-3", "Third")
         ]);
@@ -288,15 +288,56 @@ public class RepositoriesExtensionsTests
     }
 
     [Test]
-    public async Task GetOrCreateAsync_ShouldCreateEachNameOnce_AndSaveOnce()
+    public async Task ResolveManyAsync_ShouldCreateEachNameOnce()
     {
         StubArtists();
 
-        var result = (await _artistRepository.GetOrCreateAsync(["A", "B", "A"])).ToList();
+        var (result, _) = await _artistRepository.ResolveManyAsync(
+            [new ArtistData(null, "A"), new ArtistData(null, "B"), new ArtistData(null, "A")]);
 
         Assert.That(result.Select(artist => artist.Name), Is.EqualTo(new[] { "A", "B", "A" }));
         await _artistRepository.Received(2).CreateAsync(Arg.Any<Artist>());
-        await _artistRepository.Received(1).SaveChangesAsync();
+        await _artistRepository.DidNotReceive().SaveChangesAsync();
+    }
+
+    [TestCase("id-a", "id-b")]
+    [TestCase("id-b", "id-a")]
+    public async Task ResolveManyAsync_KeepsDifferentSpotifyIdsWithTheSameName(string first, string second)
+    {
+        StubArtists(new Artist { Id = "manual-id", Name = "Echo" });
+
+        var (artists, _) = await _artistRepository.ResolveManyAsync(
+            [ArtistData.FromSpotify(first, "Echo"), ArtistData.FromSpotify($"spotify:artist:{second}", "Echo")]);
+
+        Assert.That(artists.Select(artist => artist.Id), Is.EqualTo(new[] { first, second }));
+        await _artistRepository.Received(2).CreateAsync(Arg.Any<Artist>());
+    }
+
+    [Test]
+    public async Task ResolveManyAsync_KeepsAnOpaqueBackupIdAndUsesOnePlaceholderForAmbiguousLegacyNames()
+    {
+        const string backupId = "spotify:artist:catalog-id";
+        StubArtists(
+            new Artist { Id = "id-a", Name = "Echo" },
+            new Artist { Id = "id-b", Name = "Echo" },
+            new Artist { Id = backupId, Name = "Other" });
+
+        var (artists, _) = await _artistRepository.ResolveManyAsync(
+            [new ArtistData(null, "Echo"), new ArtistData(backupId, "Other"), new ArtistData(null, "Echo")]);
+
+        Assert.That(artists[0], Is.SameAs(artists[2]));
+        Assert.That(artists[0].Id, Is.Not.AnyOf("id-a", "id-b"));
+        Assert.That(artists[1].Id, Is.EqualTo(backupId));
+    }
+
+    [Test]
+    public void ResolveManualArtistAsync_RejectsAmbiguousNames()
+    {
+        StubArtists(
+            new Artist { Id = "id-a", Name = "Echo" },
+            new Artist { Id = "id-b", Name = "Echo" });
+
+        Assert.ThrowsAsync<ArgumentException>(() => _artistRepository.ResolveManualArtistAsync("Echo"));
     }
 
     [Test]
