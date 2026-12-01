@@ -65,8 +65,6 @@ public class SpotifyPlaylistLinkService(
 {
     private static readonly string[] AccountIncludes =
     [
-        nameof(Account.Artists),
-        nameof(Account.ArtistLinks),
         "ArtistLinks.Sources",
         nameof(Account.LinkedPlaylists)
     ];

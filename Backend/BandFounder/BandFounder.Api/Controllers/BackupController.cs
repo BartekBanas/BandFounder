@@ -43,7 +43,7 @@ public class BackupController : Controller
     [HttpGet]
     public async Task<IActionResult> GetBackup([FromQuery] bool? profilePictures = false)
     {
-        var artists = (await _artistRepository.GetAsync()).ToBackupDto();
+        var artists = (await _artistRepository.GetAsync(includeProperties: nameof(Artist.Genres))).ToBackupDto();
         
         List<AccountBackup> accountsBackup = [];
         var accounts = await _accountService.GetAccountsAsync();
@@ -51,7 +51,6 @@ public class BackupController : Controller
         {
             var propertiesToBackup = new List<string>
             {
-                nameof(Account.Artists), "Artists.Genres", nameof(Account.ArtistLinks),
                 "ArtistLinks.Sources", "ArtistLinks.Artist", nameof(Account.LinkedPlaylists),
                 nameof(Account.Chatrooms), nameof(Account.MusicianRoles), nameof(Account.SpotifyTokens),
                 nameof(Account.NotificationPreferences)
@@ -147,6 +146,7 @@ public class BackupController : Controller
             }
             
             var artistLinks = AccountBackupRestore.ArtistLinksToRestore(accountBackup).ToList();
+            AccountBackupRestore.ValidatePlaylists(accountBackup, artistLinks);
 
             var id = Guid.NewGuid();
             

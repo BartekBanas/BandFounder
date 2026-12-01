@@ -14,7 +14,6 @@ public class AccountArtistTests
         var isNew = account.HoldArtist(artist, ArtistSource.Manual());
 
         Assert.That(isNew, Is.True);
-        Assert.That(account.Artists, Has.Count.EqualTo(1));
         Assert.That(account.ArtistLinks, Has.Count.EqualTo(1));
         Assert.That(account.ArtistLinks[0].Sources, Has.Count.EqualTo(1));
         Assert.That(account.ArtistLinks[0].Sources[0].ToSource(), Is.EqualTo(ArtistSource.Manual()));
@@ -30,7 +29,6 @@ public class AccountArtistTests
         var isNew = account.HoldArtist(artist, ArtistSource.SpotifySignIn());
 
         Assert.That(isNew, Is.False);
-        Assert.That(account.Artists, Has.Count.EqualTo(1));
         Assert.That(account.ArtistLinks, Has.Count.EqualTo(1));
         Assert.That(account.ArtistLinks[0].Sources.Select(source => source.ToSource()),
             Is.EquivalentTo(new[] { ArtistSource.Manual(), ArtistSource.SpotifySignIn() }));
@@ -58,7 +56,6 @@ public class AccountArtistTests
         account.HoldArtist(artist, playlistSource);
         account.HoldArtist(artist, ArtistSource.FromLinkedPlaylist("playlist-2"));
 
-        Assert.That(account.Artists, Has.Count.EqualTo(1));
         Assert.That(account.ArtistLinks[0].Sources.Select(source => source.ToSource()),
             Is.EquivalentTo(new[]
             {
@@ -85,7 +82,6 @@ public class AccountArtistTests
         var isNew = account.HoldArtist(artist, ArtistSource.Manual());
 
         Assert.That(isNew, Is.True);
-        Assert.That(account.Artists, Has.Count.EqualTo(1));
         Assert.That(account.ArtistLinks, Has.Count.EqualTo(1));
         Assert.That(account.ArtistLinks[0].Sources[0].ToSource(), Is.EqualTo(ArtistSource.Manual()));
         Assert.That(account.HeldArtists().Single().Id, Is.EqualTo(artist.Id));
@@ -108,7 +104,6 @@ public class AccountArtistTests
         var isNew = account.HoldArtist(artist, ArtistSource.SpotifySignIn());
 
         Assert.That(isNew, Is.False);
-        Assert.That(account.Artists, Is.Empty);
         Assert.That(account.ArtistLinks, Has.Count.EqualTo(1));
         Assert.That(account.ArtistLinks[0].Sources.Select(source => source.ToSource()),
             Is.EquivalentTo(new[] { ArtistSource.Manual(), ArtistSource.SpotifySignIn() }));
@@ -134,7 +129,6 @@ public class AccountArtistTests
         Assert.That(account.ArtistLinks[0].ArtistId, Is.EqualTo("shared"));
         Assert.That(account.ArtistLinks[0].Sources.Select(source => source.ToSource()),
             Is.EquivalentTo(new[] { ArtistSource.Manual() }));
-        Assert.That(account.Artists.Select(artist => artist.Id), Is.EquivalentTo(new[] { "shared" }));
     }
 
     [Test]
@@ -152,7 +146,6 @@ public class AccountArtistTests
         Assert.That(account.ArtistLinks, Has.Count.EqualTo(1));
         Assert.That(account.ArtistLinks[0].Sources.Select(source => source.ToSource()),
             Is.EquivalentTo(new[] { ArtistSource.FromLinkedPlaylist("playlist-2") }));
-        Assert.That(account.Artists, Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -171,7 +164,7 @@ public class AccountArtistTests
     }
 
     [Test]
-    public void ClearMusicProfile_RemovesLinksSourcesPlaylistsAndSkipNav()
+    public void ClearMusicProfile_RemovesLinksSourcesAndPlaylists()
     {
         var account = CreateAccount();
         var exclusive = CreateArtist("exclusive");
@@ -185,7 +178,6 @@ public class AccountArtistTests
         account.ClearMusicProfile();
 
         Assert.That(account.ArtistLinks, Is.Empty);
-        Assert.That(account.Artists, Is.Empty);
         Assert.That(account.LinkedPlaylists, Is.Empty);
     }
 
