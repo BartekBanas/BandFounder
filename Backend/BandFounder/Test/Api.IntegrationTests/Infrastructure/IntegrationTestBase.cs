@@ -95,7 +95,8 @@ public abstract class IntegrationTestBase
         {
             name,
             email,
-            password
+            password,
+            acceptedAgreementVersion = 1
         });
 
         var body = await response.Content.ReadAsStringAsync();

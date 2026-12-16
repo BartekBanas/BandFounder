@@ -13,16 +13,14 @@ import {
 import type {Account, AccountSettings, PasswordResetInfo} from "../types/Account";
 import {commonTaste} from "../types/CommonTaste";
 
-export async function registerAccount(name: string, email: string, password: string) {
+export async function registerAccount(name: string, email: string, password: string, acceptedAgreementVersion: number) {
     const response = await fetch(`${API_URL}/accounts`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-            name: name,
-            email: email,
-            password: password
+            name, email, password, acceptedAgreementVersion
         }),
     });
 

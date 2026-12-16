@@ -14,7 +14,15 @@ import {ProfilePageOwner} from "./ProfilePageOwner";
 import {MessagesPage} from "./MessagesPage";
 import {RediractionPage} from "./RediractionPage";
 
+import {PrivacyPolicy, UserAgreement} from "./LegalPages";
+
+const legalRoutes = [
+    {path: '/privacy', element: <PrivacyPolicy/>},
+    {path: '/terms', element: <UserAgreement/>},
+];
+
 const publicRoutes = [
+    ...legalRoutes,
     {
         path: "/",
         children: [
@@ -47,6 +55,7 @@ const publicRoutes = [
 ];
 
 const privateRoutes = [
+...legalRoutes,
 {
     path: '/verify-email',
     element: <VerifyEmailPage/>

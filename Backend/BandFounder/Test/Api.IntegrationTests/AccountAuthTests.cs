@@ -94,6 +94,18 @@ public class AccountAuthTests : IntegrationTestBase
         Assert.That(account.Name, Is.EqualTo("frank"));
     }
 
+    [TestCase(null)]
+    [TestCase(0)]
+    public async Task RegistrationRequiresCurrentAgreement(int? version)
+    {
+        var response = await Client.PostAsJsonAsync("/api/accounts", new
+        {
+            name = "listener", email = "listener@example.com", password = "Password123!",
+            acceptedAgreementVersion = version
+        });
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
     [Test]
     public async Task Register_DuplicateEmail_ReturnsConflictOrBadRequest()
     {
@@ -104,7 +116,8 @@ public class AccountAuthTests : IntegrationTestBase
         {
             name = "grace2",
             email = "grace@example.com",
-            password = "Password123!"
+            password = "Password123!",
+            acceptedAgreementVersion = 1
         });
 
         Assert.That(response.StatusCode, Is.AnyOf(HttpStatusCode.Conflict, HttpStatusCode.BadRequest));

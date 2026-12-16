@@ -16,6 +16,7 @@ public static class BackupDtoMapper
         {
             Name = account.Name,
             Email = account.Email,
+            AcceptedAgreementVersion = account.AcceptedAgreementVersion,
             EmailVerifiedAt = account.EmailVerifiedAt,
             EmailOnNewMessage = account.NotificationPreferences.EmailOnNewMessage,
             EmailUnreadDelayMinutes = account.NotificationPreferences.EmailUnreadDelayMinutes,

@@ -4,7 +4,7 @@ import './styles.css';
 import {getMyAccount, registerAccount} from "../../api/account";
 import {mantineErrorNotification, mantineSuccessNotification} from "../common/mantineNotification";
 import {setAuthToken, setUserId} from "../../hooks/authentication";
-import {Box, Button, TextField, ThemeProvider, Typography} from "@mui/material";
+import {Box, Button, Checkbox, FormControlLabel, Link, TextField, ThemeProvider, Typography} from "@mui/material";
 import {muiDarkTheme} from "../../styles/muiDarkTheme";
 import {authCardSx, authPageSx} from "../login/authStyles";
 import {AuthBrand} from "../login/AuthBrand";
@@ -13,6 +13,7 @@ import {useSharedProfilePath} from "../login/useSharedProfilePath";
 export function LoginForm() {
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
+    const [accepted, setAccepted] = useState(false);
     const [password, setPassword] = useState('');
 
     const navigate = useNavigate();
@@ -20,8 +21,9 @@ export function LoginForm() {
 
     async function handleSubmit(e: any) {
         e.preventDefault();
+        if (!accepted) return;
         try {
-            const authorizationToken = await registerAccount(name, email, password);
+            const authorizationToken = await registerAccount(name, email, password, 1);
             setAuthToken(authorizationToken);
 
             const account = await getMyAccount();
@@ -86,7 +88,16 @@ export function LoginForm() {
                         margin="normal"
                     />
 
+                    <Typography variant="body2" sx={{mt: 2}}>
+                        Read our <Link color="inherit" href="/privacy" target="_blank" rel="noopener">privacy policy</Link>
+                        {' '}and <Link color="inherit" href="/terms" target="_blank" rel="noopener">user agreement</Link>.
+                    </Typography>
+                    <FormControlLabel
+                        control={<Checkbox required checked={accepted} onChange={e => setAccepted(e.target.checked)}/>}
+                        label="I accept the user agreement"
+                    />
                     <Button
+                        disabled={!accepted}
                         type="submit"
                         variant="contained"
                         color="primary"

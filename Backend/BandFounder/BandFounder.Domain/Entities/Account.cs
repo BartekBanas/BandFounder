@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace BandFounder.Domain.Entities;
@@ -22,6 +22,8 @@ public class Account : Entity
     [EmailAddress]
     public required string Email { get; set; }
     
+    public int? AcceptedAgreementVersion { get; init; }
+
     public DateTime DateCreated { get; set; } = DateTime.UtcNow;
 
     public DateTime? EmailVerifiedAt { get; set; }

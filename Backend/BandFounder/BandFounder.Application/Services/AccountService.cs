@@ -1,4 +1,4 @@
-﻿using System.Linq.Expressions;
+using System.Linq.Expressions;
 using BandFounder.Application.Dtos;
 using BandFounder.Application.Dtos.Accounts;
 using BandFounder.Application.Exceptions;
@@ -174,6 +174,11 @@ public class AccountService : IAccountService
 
     public async Task<string> RegisterAccountAsync(RegisterAccountDto registerDto)
     {
+        if (registerDto.AcceptedAgreementVersion != RegisterAccountDto.CurrentAgreementVersion)
+        {
+            throw new BadRequestException("Accept the current BandFounder user agreement to sign up.");
+        }
+
         var passwordHash = _hashingService.HashPassword(registerDto.Password);
         var normalizedEmail = NormalizeEmail(registerDto.Email);
 
@@ -183,6 +188,7 @@ public class AccountService : IAccountService
             Id = newAccountId,
             Email = normalizedEmail,
             Name = registerDto.Name,
+            AcceptedAgreementVersion = registerDto.AcceptedAgreementVersion,
             PasswordHash = passwordHash,
             DateCreated = DateTime.UtcNow,
             NotificationPreferences = new AccountNotificationPreferences

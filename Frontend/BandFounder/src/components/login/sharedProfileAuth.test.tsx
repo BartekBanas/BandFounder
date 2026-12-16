@@ -84,6 +84,9 @@ describe('authentication from a shared profile', () => {
         fireEvent.change(screen.getByLabelText(/username/i), {target: {value: 'alice'}});
         fireEvent.change(screen.getByLabelText(/email/i), {target: {value: 'alice@example.com'}});
         fireEvent.change(screen.getByLabelText(/password/i), {target: {value: 'password'}});
+        expect(screen.getByRole('button', {name: 'Create account'})).toBeDisabled();
+        expect(screen.getByRole('link', {name: 'privacy policy'})).toHaveAttribute('href', '/privacy');
+        fireEvent.click(screen.getByRole('checkbox', {name: /accept the user agreement/i}));
         fireEvent.click(screen.getByRole('button', {name: 'Create account'}));
 
         await waitFor(() => expect(screen.getByTestId('current-path').textContent).toBe(pathname));
