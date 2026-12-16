@@ -8,6 +8,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BandFounder.Api.Controllers;
 
+[ApiController]
+[Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api")]
 public class SpotifyBrokerController : ControllerBase
 {
@@ -22,50 +25,40 @@ public class SpotifyBrokerController : ControllerBase
         _authenticationService = authenticationService;
     }
 
-    [HttpGet("spotify/app/clientId")]
-    public async Task<IActionResult> GetSpotifyAppCredentials()
+    [HttpPost("spotify/authorization")]
+    public async Task<IActionResult> BeginAuthorization(
+        [FromServices] SpotifyAuthorization authorization,
+        [FromServices] ISpotifyAppCredentialsService credentials)
     {
-        var appCredentialsService = new SpotifyAppCredentialsService();
-        var credentials = await appCredentialsService.LoadCredentials();
-
-        return Ok(credentials.ClientId);
+        var app = await credentials.LoadCredentials();
+        var url = authorization.Begin(_authenticationService.GetUserId(), Request.Headers.Authorization.ToString(), app.ClientId);
+        return Ok(new { url });
     }
-    
-    [Authorize]
+
     [HttpPost("spotify/tokens")]
-    public async Task<IActionResult> ConnectToSpotify([FromBody] SpotifyConnectionDto dto)
+    public async Task<IActionResult> ConnectToSpotify(
+        [FromBody] SpotifyCallback callback, [FromServices] SpotifyAuthorization authorization)
     {
-        var userId = _authenticationService.GetUserId();
-        
-        await _spotifyConnectionService.LinkAccountToSpotify(dto, userId);
+        var user = _authenticationService.GetUserId();
+        var redirectUri = authorization.Consume(user, Request.Headers.Authorization.ToString(), callback.State);
+        if (redirectUri is null) return BadRequest("Invalid or expired Spotify authorization.");
+        if (string.IsNullOrWhiteSpace(callback.Code)) return NoContent();
 
+        await _spotifyConnectionService.LinkAccountToSpotify(new SpotifyConnectionDto
+        {
+            AuthorizationCode = callback.Code,
+            BaseFrontendAppUrl = redirectUri
+        }, user);
         return Ok();
     }
-    
-    [Authorize]
-    [Obsolete("Use /spotify/tokens instead. This endpoint is for development purposes only.")]
-    [HttpPost("spotify/tokens/manual")]
-    public async Task<IActionResult> AddSpotifyTokens([FromBody] SpotifyTokensDto dto)
+
+    [HttpGet("spotify/connected")]
+    public async Task<IActionResult> IsConnected()
     {
-        await _spotifyConnectionService.CreateSpotifyTokens(dto, _authenticationService.GetUserId());
-
-        return Ok();
+        return Ok(await _spotifyConnectionService.IsConnectedAsync(_authenticationService.GetUserId()));
     }
-    
-    [Authorize]
-    [HttpGet("spotify/tokens")]
-    public async Task<IActionResult> GetSpotifyTokens()
-    {
-        var userId = _authenticationService.GetUserId();
 
-        var credentialsDto = await _spotifyConnectionService.GetSpotifyTokens(userId);
-
-        return Ok(credentialsDto);
-    }
-    
-    [Authorize]
     [HttpGet("accounts/{accountId:guid}/artists/spotify/top")]
-    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetUsersSpotifyTopArtists(
         [FromRoute] Guid accountId,
         [FromQuery] string? timeRange = null,
@@ -94,9 +87,7 @@ public class SpotifyBrokerController : ControllerBase
         return Ok(artists);
     }
 
-    [Authorize]
     [HttpGet("accounts/{accountId:guid}/tracks/spotify/top")]
-    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetUsersSpotifyTopTracks(
         [FromRoute] Guid accountId,
         [FromQuery] string? timeRange = null,
@@ -125,9 +116,7 @@ public class SpotifyBrokerController : ControllerBase
         return Ok(tracks);
     }
     
-    [Authorize]
     [HttpGet("accounts/{accountId:guid}/artists/spotify/followed")]
-    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetUsersSpotifyFollowedArtists([FromRoute] Guid accountId)
     {
         if (accountId != _authenticationService.GetUserId())

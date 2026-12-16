@@ -1,5 +1,5 @@
 import {useEffect, useState} from "react";
-import UseSpotifyConnected from "../../../hooks/useSpotifyAccountLinked";
+import {isSpotifyConnected} from "../../../api/spotify";
 import {useNavigate} from "react-router-dom";
 import {deleteSpotifyCredential, redirectToSpotifyAuthorizationPage} from "./spotifyConnection";
 import {sleep} from "../../common/utils";
@@ -16,7 +16,7 @@ export function SpotifyConnectionButton() {
 
     useEffect(() => {
         const checkSpotifyConnection = async () => {
-            const isConnected = await UseSpotifyConnected();
+            const isConnected = await isSpotifyConnected();
             setIsConnectedToSpotify(isConnected);
             setLoading(false);
         };

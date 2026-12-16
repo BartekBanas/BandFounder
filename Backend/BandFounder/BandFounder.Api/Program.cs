@@ -190,6 +190,7 @@ services.AddSingleton<IMessageEmailNotificationGate, NoOpMessageEmailNotificatio
 services.AddScoped<IMessageEmailNotificationService, MessageEmailNotificationService>();
 services.AddScoped<IEmailVerificationService, EmailVerificationService>();
 services.AddScoped<IChatroomService, ChatroomService>();
+services.AddScoped<BandFounder.Api.SpotifyAuthorization>();
 services.AddScoped<ISpotifyConnectionService, SpotifyConnectionService>();
 services.AddScoped<ISpotifyClient, SpotifyClient>();
 services.AddScoped<ISpotifyAppCredentialsService, SpotifyAppCredentialsService>();

@@ -1,6 +1,3 @@
-import React, {useEffect, useState} from "react";
-import UseSpotifyConnected from "../hooks/useSpotifyAccountLinked";
-import {AppLoader} from "../components/common/AppLoader";
 import ListingsListPublic from "../components/listing/listingPublic/listingsListPublic";
 import ListingsFilters from "../components/listing/listingPublic/ListingsFilters";
 import {useListingsFeed} from "../components/listing/listingPublic/useListingsFeed";
@@ -8,7 +5,6 @@ import ListingTemplate from "../components/listing/listingTemplate/listingTempla
 import './styles/mainContainer.css'
 
 export function MainPage() {
-    const [loading, setLoading] = useState<boolean>(true);
     const {
         listings,
         loading: listingsLoading,
@@ -18,21 +14,6 @@ export function MainPage() {
         handleResetFilters,
         refetchListings,
     } = useListingsFeed();
-
-    useEffect(() => {
-        const checkSpotifyConnection = async () => {
-            await UseSpotifyConnected();
-            setLoading(false);
-        };
-
-        checkSpotifyConnection();
-    }, []);
-
-    if (loading) {
-        return <div className="App-header">
-            <AppLoader size={200}/>
-        </div>;
-    }
 
     return (
         <div id="mainContainer">

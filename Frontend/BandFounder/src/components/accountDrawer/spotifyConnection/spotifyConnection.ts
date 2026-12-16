@@ -1,37 +1,30 @@
 import {API_URL} from "../../../config";
 import {mantineErrorNotification, mantineSuccessNotification} from "../../common/mantineNotification";
 import {authorizedHeaders} from "../../../hooks/authentication";
-import {fetchSpotifyAppClientId, requestSpotifyAccountLinkFromCode} from "../../../api/spotify";
-
-const SpotifyConnectionPageUrl = "http://127.0.0.1:3000/spotifyConnection/callback/";
-const SpotifyAuthorizeUrl = "https://accounts.spotify.com/authorize";
+import {beginSpotifyAuthorization, completeSpotifyAuthorization} from "../../../api/spotify";
 
 export async function redirectToSpotifyAuthorizationPage() {
     try {
-        const spotifyClientId = await fetchSpotifyAppClientId();
-
-        let url = SpotifyAuthorizeUrl;
-        url += "?client_id=" + spotifyClientId;
-        url += "&response_type=code";
-        url += "&redirect_uri=" + encodeURIComponent(SpotifyConnectionPageUrl);
-        url += "&show_dialog=true";
-        url += "&scope=user-top-read user-follow-read";
-        window.location.href = url; // Show Spotify's authorization screen
-    } catch (error) {
-        console.error('Error fetching Spotify app client ID:', error);
+        const url = new URL(await beginSpotifyAuthorization());
+        const redirect = new URL(url.searchParams.get('redirect_uri') ?? '');
+        if (redirect.origin !== window.location.origin) throw new Error('Incorrect Spotify callback origin');
+        window.location.assign(url.href);
+    } catch {
+        mantineErrorNotification('Could not start Spotify authorization. Check the configured app address.');
     }
 }
 
 export async function linkAccountWithSpotifyFromCode(): Promise<void> {
-    const code = new URLSearchParams(window.location.search).get('code');
-    if (code) {
-        try {
-            await requestSpotifyAccountLinkFromCode(SpotifyConnectionPageUrl, code);
-            mantineSuccessNotification('Linking your Spotify account was successful');
-        } catch (error: any) {
-            mantineErrorNotification('Failed to link Spotify account');
-            throw new Error(error.message);
-        }
+    const params = new URLSearchParams(window.location.search);
+    const state = params.get('state');
+    const code = params.has('error') ? null : params.get('code');
+    window.history.replaceState(null, '', window.location.pathname);
+    try {
+        if (!state) throw new Error('Missing authorization state');
+        await completeSpotifyAuthorization(state, code);
+        if (code) mantineSuccessNotification('Spotify account linked');
+    } catch {
+        mantineErrorNotification('Spotify authorization failed or expired. Please try again.');
     }
 }
 

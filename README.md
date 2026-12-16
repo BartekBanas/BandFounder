@@ -10,9 +10,8 @@ perfect bandmates or collaborators for your next song.
 - Register an account
 - Add your the musician roles you'd be interested in performing
 - Upload a profile picture
-- Connect your Spotify account to analyze your music taste (in the lop-left
-  menu) ![SpotifyAuth](preview/SpotifyAuth.png)
-- Alternatively you may also add artists manually
+- Add favorite artists in the account menu to share them on your profile and find matches.
+- Optionally link Spotify to see your own listening stats. See [Spotify setup](docs/spotify-setup.md) for deployment details.
 
 ### Browse open listings on the main page
 
@@ -22,8 +21,7 @@ the details of the collaboration.
 
 ### Music taste comparison
 
-Based on the artists you listen to on Spotify or added manually, BandFounder will be able to compare your music taste
-with that of other users.
+BandFounder compares artists that members select themselves. Spotify listening history stays private and has no effect on matches or listing order.
 ![ListingAuthorOverview.png](preview/ListingAuthorOverview.png)
 
 ### Chat with other musicians

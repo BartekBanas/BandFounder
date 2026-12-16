@@ -10,8 +10,7 @@ namespace BandFounder.Application.Services;
 public interface ISpotifyConnectionService
 {
     Task LinkAccountToSpotify(SpotifyConnectionDto dto, Guid userId);
-    Task CreateSpotifyTokens(SpotifyTokensDto spotifyTokens, Guid userId);
-    Task<SpotifyTokensDto> GetSpotifyTokens(Guid userId);
+    Task<bool> IsConnectedAsync(Guid userId);
     Task<string> GetAccessTokenAsync(Guid userId);
     Task<List<SpotifyArtistDto>> GetTopArtistsAsync(
         Guid userId,
@@ -47,39 +46,8 @@ public class SpotifyConnectionService(
         await UpsertSpotifyTokens(tokensDto, userId);
     }
 
-    public async Task CreateSpotifyTokens(SpotifyTokensDto spotifyTokens, Guid userId)
-    {
-        var account = await accountRepository.GetOneRequiredAsync(userId);
-
-        var existingTokens = await spotifyTokensRepository.GetOneAsync(userId);
-        if (existingTokens is not null)
-        {
-            throw new SpotifyAccountAlreadyConnectedException();
-        }
-
-        var newSpotifyTokens = new SpotifyTokens
-        {
-            AccountId = account.Id,
-            AccessToken = spotifyTokens.AccessToken,
-            RefreshToken = spotifyTokens.RefreshToken,
-            ExpirationDate = spotifyTokens.ExpirationDate,
-            Account = account
-        };
-
-        await spotifyTokensRepository.CreateAsync(newSpotifyTokens);
-        await spotifyTokensRepository.SaveChangesAsync();
-    }
-
-    public async Task<SpotifyTokensDto> GetSpotifyTokens(Guid userId)
-    {
-        var spotifyTokens = await spotifyTokensRepository.GetOneAsync(userId);
-        if (spotifyTokens is null)
-        {
-            throw new SpotifyAccountNotLinkedException();
-        }
-
-        return spotifyTokens.ToDto();
-    }
+    public async Task<bool> IsConnectedAsync(Guid userId) =>
+        await spotifyTokensRepository.GetOneAsync(userId) is not null;
 
     public async Task<string> GetAccessTokenAsync(Guid userId)
     {

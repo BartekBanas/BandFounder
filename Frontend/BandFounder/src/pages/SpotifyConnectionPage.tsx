@@ -1,22 +1,16 @@
 import {Center, Loader} from "@mantine/core";
-import {useEffect} from "react";
+import {useEffect, useRef} from "react";
 import {useNavigate} from "react-router-dom";
 import {linkAccountWithSpotifyFromCode} from "../components/accountDrawer/spotifyConnection/spotifyConnection";
 
 export function SpotifyConnectionPage() {
     const navigate = useNavigate();
 
+    const started = useRef(false);
     useEffect(() => {
-        const connectAccountWithSpotify = async () => {
-            try {
-                await linkAccountWithSpotifyFromCode();
-                navigate("/home"); // Navigate to /home after linking account to Spotify
-            } catch (error) {
-                console.log(error);
-            }
-        };
-
-        connectAccountWithSpotify();
+        if (started.current) return;
+        started.current = true;
+        void linkAccountWithSpotifyFromCode().finally(() => navigate("/home", {replace: true}));
     }, [navigate]);
 
     return (

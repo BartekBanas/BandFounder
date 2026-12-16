@@ -1,60 +1,31 @@
 import {API_URL} from "../config";
 import {authorizedHeaders, getUserId} from "../hooks/authentication";
-import {mantineErrorNotification, mantineInformationNotification} from "../components/common/mantineNotification";
+import {mantineInformationNotification} from "../components/common/mantineNotification";
 
 const SPOTIFY_REAUTH_NOTIFICATION =
     'Your Spotify connection has expired. Please link your Spotify account again.';
 
-export async function requestSpotifyAccountLinkFromCode(spotifyConnectionPageUrl: string, code: string): Promise<void> {
-    const response = await fetch(`${API_URL}/spotify/tokens`, {
-        method: 'POST',
-        headers: authorizedHeaders(),
-        body: JSON.stringify({
-            code: code,
-            base_app_url: encodeURI(spotifyConnectionPageUrl)
-        }),
+export async function beginSpotifyAuthorization(): Promise<string> {
+    const response = await fetch(`${API_URL}/spotify/authorization`, {
+        method: 'POST', headers: authorizedHeaders()
     });
-
-    if (response.status === 409) {
-        mantineInformationNotification('Your account is already connected to a Spotify account');
-        throw new Error(await response.text());
-    } else if (!response.ok) {
-        mantineErrorNotification('An error occurred while linking your Spotify account');
-        throw new Error(await response.text());
-    }
+    if (!response.ok) throw new Error('Failed to start Spotify authorization');
+    return (await response.json()).url;
 }
 
-export async function fetchSpotifyTokens(): Promise<string | null> {
+export async function completeSpotifyAuthorization(state: string, code: string | null): Promise<void> {
     const response = await fetch(`${API_URL}/spotify/tokens`, {
-        method: 'GET',
-        headers: authorizedHeaders()
+        method: 'POST', headers: authorizedHeaders(), body: JSON.stringify({state, code})
     });
-
-    if (response.ok) {
-        return response.json();
-    }
-    if (response.status === 422) {
-        return null;
-    }
-
-    mantineErrorNotification('Failed to verify Spotify account connection');
-    throw new Error('Failed to verify Spotify account connection');
+    if (!response.ok) throw new Error('Invalid or expired Spotify authorization');
 }
 
-export async function fetchSpotifyAppClientId(): Promise<string> {
-    const response = await fetch(`${API_URL}/spotify/app/clientId`, {
-        method: 'GET',
-        headers: authorizedHeaders()
+export async function isSpotifyConnected(): Promise<boolean> {
+    const response = await fetch(`${API_URL}/spotify/connected`, {
+        headers: authorizedHeaders(), cache: 'no-store'
     });
-
-    const responseText = await response.text();
-
-    if (!response.ok) {
-        mantineErrorNotification('Failed to fetch Spotify app client ID');
-        throw new Error(responseText);
-    }
-
-    return responseText;
+    if (!response.ok) throw new Error('Failed to verify Spotify account connection');
+    return response.json();
 }
 
 export interface TopArtist {
