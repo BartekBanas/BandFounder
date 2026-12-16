@@ -65,11 +65,17 @@ public class SpotifyBrokerController : ControllerBase
     
     [Authorize]
     [HttpGet("accounts/{accountId:guid}/artists/spotify/top")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetUsersSpotifyTopArtists(
         [FromRoute] Guid accountId,
         [FromQuery] string? timeRange = null,
         [FromQuery] int? limit = null)
     {
+        if (accountId != _authenticationService.GetUserId())
+        {
+            return Forbid();
+        }
+
         var resolvedLimit = SpotifyTimeRange.ClampLimit(limit, defaultLimit: 10);
         var artistDtoList = await _spotifyConnectionService.GetTopArtistsAsync(
             accountId,
@@ -90,11 +96,17 @@ public class SpotifyBrokerController : ControllerBase
 
     [Authorize]
     [HttpGet("accounts/{accountId:guid}/tracks/spotify/top")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetUsersSpotifyTopTracks(
         [FromRoute] Guid accountId,
         [FromQuery] string? timeRange = null,
         [FromQuery] int? limit = null)
     {
+        if (accountId != _authenticationService.GetUserId())
+        {
+            return Forbid();
+        }
+
         var resolvedLimit = SpotifyTimeRange.ClampLimit(limit, defaultLimit: 50);
         var trackDtoList = await _spotifyConnectionService.GetTopTracksAsync(
             accountId,
@@ -115,8 +127,14 @@ public class SpotifyBrokerController : ControllerBase
     
     [Authorize]
     [HttpGet("accounts/{accountId:guid}/artists/spotify/followed")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetUsersSpotifyFollowedArtists([FromRoute] Guid accountId)
     {
+        if (accountId != _authenticationService.GetUserId())
+        {
+            return Forbid();
+        }
+
         var artistDtoList = await _spotifyConnectionService.GetFollowedArtistsAsync(accountId);
         var artists = artistDtoList.Select(artist => artist.Name).ToList();
 

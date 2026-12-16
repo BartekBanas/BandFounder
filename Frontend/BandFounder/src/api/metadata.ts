@@ -31,6 +31,15 @@ export async function getGenres(): Promise<string[]> {
     return response.json();
 }
 
+export async function getSelectedArtists(accountId: string): Promise<string[]> {
+    const response = await fetch(`${API_URL}/accounts/${accountId}/artists`, {headers: authorizedHeaders()});
+    if (!response.ok) {
+        mantineErrorNotification('Failed to fetch selected artists');
+        return [];
+    }
+    return response.json();
+}
+
 export async function getUsersGenres(accountId: string): Promise<string[]> {
     const response = await fetch(`${API_URL}/accounts/${accountId}/genres`, {
         method: 'GET',

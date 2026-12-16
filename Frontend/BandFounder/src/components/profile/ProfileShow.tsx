@@ -1,5 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
+import React, {useEffect, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {Account} from "../../types/Account";
 import './profile.css';
@@ -28,8 +27,7 @@ import {
     getAccountMusicianRoles,
     getTopGenres
 } from "../../api/account";
-import {getMusicianRoles} from "../../api/metadata";
-import {getTopArtists, TopArtist} from "../../api/spotify";
+import {getMusicianRoles, getSelectedArtists} from "../../api/metadata";
 import ProfileHeader from "./ProfileHeader";
 import {openAccountMenu} from "../accountDrawer/UtilityDrawer";
 import {createDirectChatroom, openDirectChatroomWithFallback} from "../../api/chatroom";
@@ -40,44 +38,11 @@ interface ProfileShowProps {
     children: React.ReactNode;
 }
 
-const ARTIST_POPOVER_HOVER_DELAY_MS = 300;
-
 const ProfileShow: React.FC<ProfileShowProps> = ({username, isMyProfile, children}) => {
     const navigate = useNavigate();
     const [guid, setGuid] = useState<string | undefined>(undefined);
     const [account, setAccount] = useState<Account | undefined>(undefined);
-    const [topArtists, setTopArtists] = useState<TopArtist[] | undefined>([]);
-    const [artistPopover, setArtistPopover] = useState<{ url: string; name: string; top: number; left: number } | null>(null);
-    const artistPopoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    const clearArtistPopoverTimeout = () => {
-        if (artistPopoverTimeoutRef.current !== null) {
-            clearTimeout(artistPopoverTimeoutRef.current);
-            artistPopoverTimeoutRef.current = null;
-        }
-    };
-
-    const showArtistPopover = (artist: TopArtist, target: HTMLElement) => {
-        const imageUrl = artist.imageUrl;
-        if (!imageUrl) {
-            return;
-        }
-        clearArtistPopoverTimeout();
-        artistPopoverTimeoutRef.current = setTimeout(() => {
-            const rect = target.getBoundingClientRect();
-            setArtistPopover({
-                url: imageUrl,
-                name: artist.name,
-                top: rect.top,
-                left: rect.left + rect.width / 2,
-            });
-        }, ARTIST_POPOVER_HOVER_DELAY_MS);
-    };
-
-    const hideArtistPopover = () => {
-        clearArtistPopoverTimeout();
-        setArtistPopover(null);
-    };
+    const [topArtists, setTopArtists] = useState<string[]>([]);
     const [genres, setGenres] = useState<string[] | undefined>([]);
     const [roles, setRoles] = useState<string[]>([]);
     const [selectedRole, setSelectedRole] = useState<string | null>(null);
@@ -93,7 +58,6 @@ const ProfileShow: React.FC<ProfileShowProps> = ({username, isMyProfile, childre
         fetchAccountId();
     }, [username]);
 
-    useEffect(() => () => clearArtistPopoverTimeout(), []);
 
     useEffect(() => {
         const fetchAccount = async () => {
@@ -105,8 +69,8 @@ const ProfileShow: React.FC<ProfileShowProps> = ({username, isMyProfile, childre
 
         const fetchTopArtists = async () => {
             if (guid) {
-                const result = await getTopArtists(guid);
-                setTopArtists(result ?? undefined);
+                const result = await getSelectedArtists(guid);
+                setTopArtists(result);
             }
         }
 
@@ -210,17 +174,15 @@ const ProfileShow: React.FC<ProfileShowProps> = ({username, isMyProfile, childre
 
             <aside className="profileTasteGrid">
                 <section className="profile-card profile-taste-card custom-scrollbar">
-                    <h3 className="profile-taste-card__title">Top Artists</h3>
+                    <h3 className="profile-taste-card__title">Favorite artists</h3>
                     <div className="profile-taste-card__tags">
                         {topArtists && topArtists.length > 0 ? (
                             topArtists.map((artist) => (
                                 <span
-                                    key={artist.id}
-                                    className="profile-taste-tag profile-artist-tag"
-                                    onMouseEnter={(e) => showArtistPopover(artist, e.currentTarget)}
-                                    onMouseLeave={hideArtistPopover}
+                                    key={artist}
+                                    className="profile-taste-tag"
                                 >
-                                    {artist.name}
+                                    {artist}
                                 </span>
                             ))
                         ) : (
@@ -334,21 +296,6 @@ const ProfileShow: React.FC<ProfileShowProps> = ({username, isMyProfile, childre
                 </Modal>
             )}
 
-            {artistPopover && createPortal(
-                <div
-                    className="profile-artist-popover"
-                    style={{top: artistPopover.top, left: artistPopover.left}}
-                >
-                    <img
-                        className="profile-artist-popover__img"
-                        src={artistPopover.url}
-                        alt={artistPopover.name}
-                        loading="lazy"
-                        onError={hideArtistPopover}
-                    />
-                </div>,
-                document.body
-            )}
         </div>
     );
 };

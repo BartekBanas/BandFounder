@@ -5,7 +5,6 @@ import ChatBubbleOutlineRoundedIcon from "@mui/icons-material/ChatBubbleOutlineR
 import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import IosShareRoundedIcon from "@mui/icons-material/IosShareRounded";
 import {getProfilePicture, subscribeToProfilePicture, uploadProfilePicture} from "../../api/account";
-import {TopArtist} from "../../api/spotify";
 import {Account} from "../../types/Account";
 import {mantineErrorNotification, mantineSuccessNotification} from "../common/mantineNotification";
 import "./ProfileHeader.css";
@@ -16,7 +15,7 @@ interface ProfileHeaderProps {
     account: Account;
     isMyProfile: boolean;
     genres: string[];
-    topArtists: TopArtist[];
+    topArtists: string[];
     onMessage: () => void;
     onEditProfile: () => void;
 }
@@ -96,8 +95,7 @@ const AvatarUpload: React.FC<React.PropsWithChildren> = ({children}) => {
 const ProfileHeader: React.FC<ProfileHeaderProps> = ({account, isMyProfile, genres, topArtists, onMessage, onEditProfile}) => {
     const {name} = account;
     const photo = useProfilePhoto(account.id);
-    const artistNames = topArtists.map((artist) => artist.name);
-    const bannerLine = bannerLineOf(artistNames.length ? artistNames : genres.length ? genres : [name]);
+    const bannerLine = bannerLineOf(topArtists.length ? topArtists : genres.length ? genres : [name]);
 
     const avatar = (
         <Avatar unstyled className="profile-header__avatar" src={photo ?? undefined} alt={name}>

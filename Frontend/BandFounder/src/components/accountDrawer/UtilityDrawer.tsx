@@ -12,8 +12,7 @@ import {getUserId, removeAuthToken, removeUserId} from "../../hooks/authenticati
 import './UtilityDrawer.css';
 import '../../styles/customScrollbar.css';
 import type {AccountSettings} from "../../types/Account";
-import {getTopArtists, TopArtist} from "../../api/spotify";
-import {getUsersGenres} from "../../api/metadata";
+import {getSelectedArtists, getUsersGenres} from "../../api/metadata";
 import {getMyAccount, updateMyAccount} from "../../api/account";
 import ProfilePicture from "../profile/ProfilePicture";
 import {EmailNotificationCard} from "./EmailNotificationCard";
@@ -29,7 +28,7 @@ interface UtilityDrawerProps {
 export const UtilityDrawer: FC<UtilityDrawerProps> = () => {
     const [opened, {open, close}] = useDisclosure(false);
     const [user, setUser] = useState<AccountSettings>();
-    const [topArtists, setTopArtists] = useState<TopArtist[]>([]);
+    const [topArtists, setTopArtists] = useState<string[]>([]);
     const [topGenres, setTopGenres] = useState<string[]>([]);
     const emailNotificationRequestId = useRef(0);
     const emailDelayRequestId = useRef(0);
@@ -100,7 +99,7 @@ export const UtilityDrawer: FC<UtilityDrawerProps> = () => {
         };
 
         const fetchTopArtists = async () => {
-            const artists = await getTopArtists(getUserId());
+            const artists = await getSelectedArtists(getUserId());
             if (artists) {
                 setTopArtists(artists.slice(0, 5));
             }
@@ -149,11 +148,11 @@ export const UtilityDrawer: FC<UtilityDrawerProps> = () => {
 
                     <div className="utility-drawer__taste-grid">
                         <section className="utility-drawer__taste-card custom-scrollbar">
-                            <h3 className="utility-drawer__taste-title">Top Artists</h3>
+                            <h3 className="utility-drawer__taste-title">Favorite artists</h3>
                             {topArtists.length > 0 ? (
                                 <ol className="utility-drawer__taste-list">
                                     {topArtists.map((artist) => (
-                                        <li key={artist.id}>{artist.name}</li>
+                                        <li key={artist}>{artist}</li>
                                     ))}
                                 </ol>
                             ) : (

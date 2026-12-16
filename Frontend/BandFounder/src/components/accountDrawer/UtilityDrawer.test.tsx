@@ -2,8 +2,7 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {getMyAccount, updateMyAccount} from '../../api/account';
-import {getTopArtists} from '../../api/spotify';
-import {getUsersGenres} from '../../api/metadata';
+import {getSelectedArtists, getUsersGenres} from '../../api/metadata';
 import type {AccountSettings} from '../../types/Account';
 import {openAccountMenu, UtilityDrawer} from './UtilityDrawer';
 
@@ -12,11 +11,8 @@ vi.mock('../../api/account', () => ({
     updateMyAccount: vi.fn(),
 }));
 
-vi.mock('../../api/spotify', () => ({
-    getTopArtists: vi.fn(),
-}));
-
 vi.mock('../../api/metadata', () => ({
+    getSelectedArtists: vi.fn(),
     getUsersGenres: vi.fn(),
 }));
 
@@ -60,7 +56,7 @@ describe('UtilityDrawer notifications', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.mocked(getMyAccount).mockResolvedValue(account);
-        vi.mocked(getTopArtists).mockResolvedValue([]);
+        vi.mocked(getSelectedArtists).mockResolvedValue([]);
         vi.mocked(getUsersGenres).mockResolvedValue([]);
         vi.mocked(updateMyAccount).mockResolvedValue({...account, emailOnNewMessage: false});
     });

@@ -100,30 +100,6 @@
     overflow-wrap: anywhere;
 }
 
-.profile-artist-tag {
-    cursor: default;
-}
-
-.profile-artist-popover {
-    position: fixed;
-    transform: translate(-50%, calc(-100% - 8px));
-    z-index: 1500;
-    padding: 4px;
-    background-color: var(--card-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-    pointer-events: none;
-}
-
-.profile-artist-popover__img {
-    display: block;
-    width: 140px;
-    height: 140px;
-    object-fit: cover;
-    border-radius: 8px;
-}
-
 .profile-taste-card--roles .musicRolesList {
     display: flex;
     flex-direction: row;

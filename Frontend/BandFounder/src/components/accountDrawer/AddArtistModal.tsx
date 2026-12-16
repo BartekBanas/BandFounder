@@ -5,7 +5,7 @@ import {authorizedHeaders, getUserId} from "../../hooks/authentication";
 import {mantineErrorNotification, mantineSuccessNotification} from "../common/mantineNotification";
 import {Autocomplete, Box, Button, Modal, Stack, TextField, Typography} from '@mui/material';
 import {muiDarkTheme} from "../../styles/muiDarkTheme";
-import {getArtists} from "../../api/metadata";
+import {getArtists, getSelectedArtists} from "../../api/metadata";
 
 export const AddArtistModal: FC = () => {
     const [opened, {close, open}] = useDisclosure(false);
@@ -29,18 +29,7 @@ export const AddArtistModal: FC = () => {
 
     const fetchMyArtists = async (): Promise<void> => {
         try {
-            const response = await fetch(`${API_URL}/accounts/${getUserId()}/artists`, {
-                method: 'GET',
-                headers: authorizedHeaders()
-            });
-
-            if (!response.ok) {
-                mantineErrorNotification('Failed to fetch own artists');
-                throw new Error('Failed to fetch own artists');
-            }
-
-            const myArtistsResponse: string[] = await response.json();
-            setMyArtists(myArtistsResponse);
+            setMyArtists(await getSelectedArtists(getUserId()));
         } catch (error) {
             console.error('Error fetching own artists:', error);
         }
