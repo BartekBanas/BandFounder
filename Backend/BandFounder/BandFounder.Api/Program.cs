@@ -202,6 +202,7 @@ if (!builder.Environment.IsEnvironment("Testing"))
 {
     services.AddHostedService<MessageEmailNotificationWorker>();
     services.AddHostedService<EmailVerificationWorker>();
+    services.AddHostedService<SpotifyRetentionWorker>();
 }
 
 services.AddSingleton<WebSocketConnectionManager>();

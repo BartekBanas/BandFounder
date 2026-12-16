@@ -84,6 +84,28 @@ public class BackupEndpointTrustedMaintenanceTests : IntegrationTestBase
         Assert.That(account.EmailVerifiedAt, Is.Null);
     }
 
+    [Test]
+    public async Task RestoreIgnoresLegacyTokensAndImportsButPreservesManualChoices()
+    {
+        var response = await Client.PostAsJsonAsync("/api/backup", new
+        {
+            accounts = new[] { new
+            {
+                name = "listener", email = "listener@example.com", musicianRoles = Array.Empty<string>(),
+                spotifyTokens = new { accessToken = "secret", refreshToken = "secret" },
+                artists = new[] { "Imported" }, manualArtists = new[] { "Manual" }
+            } },
+            artists = new[] { new { id = "spotify", name = "Imported" } }
+        });
+        response.EnsureSuccessStatusCode();
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BandFounderDbContext>();
+        Assert.That(await db.SpotifyTokens.AnyAsync(), Is.False);
+        Assert.That(await db.Artists.Select(a => a.Name).ToListAsync(), Is.EqualTo(new[] { "Manual" }));
+        var backup = await Client.GetStringAsync("/api/backup");
+        Assert.That(backup, Does.Contain("Manual").And.Not.Contain("spotifyTokens").IgnoreCase);
+    }
+
     private Task<HttpResponseMessage> RestoreAccountAsync(
         string name,
         string email,

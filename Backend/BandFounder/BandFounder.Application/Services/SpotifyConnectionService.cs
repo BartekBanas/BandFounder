@@ -89,39 +89,31 @@ public class SpotifyConnectionService(
             throw new SpotifyAccountNotLinkedException();
         }
 
-        // Check if the stored token is still valid
-        if (DateTime.UtcNow < spotifyTokens.ExpirationDate)
-        {
-            return spotifyTokens.AccessToken;
-        }
-        else
-        {
-            return await RefreshTokenAsync(userId, spotifyTokens.RefreshToken);
-        }
+        return DateTime.UtcNow < spotifyTokens.ExpirationDate
+            ? spotifyTokens.AccessToken
+            : await RefreshTokenAsync(spotifyTokens);
     }
 
-    private async Task<string> RefreshTokenAsync(Guid userId, string refreshToken)
+    private async Task<string> RefreshTokenAsync(SpotifyTokens tokens)
     {
         var spotifyAppCredentials = await spotifyAppCredentialsService.LoadCredentials();
 
         try
         {
-            var refreshedTokens = await spotifyClient.RefreshTokenAsync(refreshToken, spotifyAppCredentials);
-
-            await UpdateRefreshedAccessTokenAsync(userId, refreshedTokens.AccessToken, refreshedTokens.ExpiresIn);
-
-            if (!string.IsNullOrEmpty(refreshedTokens.RefreshToken))
+            var refreshed = await spotifyClient.RefreshTokenAsync(tokens.RefreshToken, spotifyAppCredentials);
+            tokens.AccessToken = refreshed.AccessToken;
+            tokens.ExpirationDate = DateTime.UtcNow.AddSeconds(refreshed.ExpiresIn - 60);
+            if (!string.IsNullOrEmpty(refreshed.RefreshToken))
             {
-                var spotifyTokens = await spotifyTokensRepository.GetOneRequiredAsync(userId);
-                spotifyTokens.RefreshToken = refreshedTokens.RefreshToken;
-                await spotifyTokensRepository.SaveChangesAsync();
+                tokens.RefreshToken = refreshed.RefreshToken;
             }
 
-            return refreshedTokens.AccessToken;
+            await spotifyTokensRepository.SaveChangesAsync();
+            return tokens.AccessToken;
         }
         catch (SpotifyRefreshTokenExpiredException)
         {
-            await spotifyTokensRepository.DeleteOneAsync(userId);
+            await spotifyTokensRepository.DeleteOneAsync(tokens.AccountId);
             await spotifyTokensRepository.SaveChangesAsync();
             throw new SpotifyReauthorizationRequiredException();
         }
@@ -154,14 +146,20 @@ public class SpotifyConnectionService(
         await spotifyTokensRepository.SaveChangesAsync();
     }
 
-    private async Task UpdateRefreshedAccessTokenAsync(Guid userId, string accessToken, int duration)
+    private async Task<T> ReadAsync<T>(Guid userId, Func<string, Task<T>> read)
     {
-        var spotifyTokens = await spotifyTokensRepository.GetOneRequiredAsync(userId);
-
-        spotifyTokens.AccessToken = accessToken;
-        spotifyTokens.ExpirationDate = DateTime.UtcNow.AddSeconds(duration - 60);
-
-        await spotifyTokensRepository.SaveChangesAsync();
+        var accessToken = await GetAccessTokenAsync(userId);
+        try
+        {
+            return await read(accessToken);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            // An access token may have been revoked before its scheduled expiry.
+            var tokens = await spotifyTokensRepository.GetOneAsync(userId)
+                ?? throw new SpotifyAccountNotLinkedException();
+            return await read(await RefreshTokenAsync(tokens));
+        }
     }
 
     public async Task<List<SpotifyArtistDto>> GetTopArtistsAsync(
@@ -169,11 +167,10 @@ public class SpotifyConnectionService(
         int limit = 50,
         string timeRange = SpotifyTimeRange.Default)
     {
-        var accessToken = await GetAccessTokenAsync(userId);
-        return await spotifyClient.GetTopArtistsAsync(
+        return await ReadAsync(userId, accessToken => spotifyClient.GetTopArtistsAsync(
             accessToken,
             SpotifyTimeRange.ClampLimit(limit),
-            SpotifyTimeRange.Normalize(timeRange));
+            SpotifyTimeRange.Normalize(timeRange)));
     }
 
     public async Task<List<SpotifyTrackDto>> GetTopTracksAsync(
@@ -181,16 +178,14 @@ public class SpotifyConnectionService(
         int limit = 50,
         string timeRange = SpotifyTimeRange.Default)
     {
-        var accessToken = await GetAccessTokenAsync(userId);
-        return await spotifyClient.GetTopTracksAsync(
+        return await ReadAsync(userId, accessToken => spotifyClient.GetTopTracksAsync(
             accessToken,
             SpotifyTimeRange.ClampLimit(limit),
-            SpotifyTimeRange.Normalize(timeRange));
+            SpotifyTimeRange.Normalize(timeRange)));
     }
 
     public async Task<List<SpotifyArtistDto>> GetFollowedArtistsAsync(Guid userId)
     {
-        var accessToken = await GetAccessTokenAsync(userId);
-        return await spotifyClient.GetFollowedArtistsAsync(accessToken);
+        return await ReadAsync(userId, spotifyClient.GetFollowedArtistsAsync);
     }
 }

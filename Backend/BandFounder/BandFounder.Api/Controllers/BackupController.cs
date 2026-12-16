@@ -17,42 +17,36 @@ public class BackupController : Controller
     private readonly IAccountService _accountService;
     private readonly IRepository<Account> _accountRepository;
     private readonly IRepository<Artist> _artistRepository;
-    private readonly IRepository<Genre> _genreRepository;
     private readonly IRepository<MusicianRole> _musicianRoleRepository;
     private readonly IListingService _listingService;
     private readonly IHashingService _hashingService;
-    private readonly IMusicProfileProvider _musicProfileProvider;
     private readonly IUnitOfWork _unitOfWork;
 
     public BackupController(IAccountService accountService, IRepository<Artist> artistRepository, 
-        IRepository<Genre> genreRepository, IRepository<Account> accountRepository, IHashingService hashingService, 
+        IRepository<Account> accountRepository, IHashingService hashingService,
         IRepository<MusicianRole> musicianRoleRepository, IListingService listingService,
-        IMusicProfileProvider musicProfileProvider, IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork)
     {
         _accountService = accountService;
         _artistRepository = artistRepository;
-        _genreRepository = genreRepository;
         _accountRepository = accountRepository;
         _hashingService = hashingService;
         _musicianRoleRepository = musicianRoleRepository;
         _listingService = listingService;
-        _musicProfileProvider = musicProfileProvider;
         _unitOfWork = unitOfWork;
     }
 
     [HttpGet]
     public async Task<IActionResult> GetBackup([FromQuery] bool? profilePictures = false)
     {
-        var artists = (await _artistRepository.GetAsync()).ToBackupDto();
-        
         List<AccountBackup> accountsBackup = [];
         var accounts = await _accountService.GetAccountsAsync();
         foreach (var account in accounts)
         {
             var propertiesToBackup = new List<string>
             {
-                nameof(Account.Artists), "Artists.Genres", nameof(Account.Chatrooms), 
-                nameof(Account.MusicianRoles), nameof(Account.SpotifyTokens),
+                nameof(Account.Artists), nameof(Account.Chatrooms),
+                nameof(Account.MusicianRoles),
                 nameof(Account.NotificationPreferences)
             };
             
@@ -83,8 +77,7 @@ public class BackupController : Controller
         
         var dto = new BackupDto()
         {
-            Accounts = accountsBackup,
-            Artists = artists
+            Accounts = accountsBackup
         };
         
         return Ok(dto);
@@ -93,36 +86,13 @@ public class BackupController : Controller
     [HttpPost]
     public async Task<IActionResult> RestoreBackup([FromBody] BackupDto backupDto)
     {
-        IReadOnlyCollection<string> enrichedArtistIds = [];
-
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            enrichedArtistIds = await RestoreArtists(backupDto.Artists);
             await RestoreAccounts(backupDto.Accounts);
             await _accountRepository.SaveChangesAsync();
         });
 
-        await _musicProfileProvider.InvalidateForArtistsAsync(enrichedArtistIds);
-
         return Ok();
-    }
-
-    private async Task<IReadOnlyCollection<string>> RestoreArtists(IEnumerable<ArtistBackup> artists)
-    {
-        var enrichedArtistIds = new HashSet<string>();
-
-        foreach (var artistDto in artists)
-        {
-            var upsertResult = await _artistRepository.GetOrCreateWithEnrichmentAsync(
-                _genreRepository, artistDto.Name, artistDto.Genres, artistDto.Popularity, artistDto.Id);
-
-            if (upsertResult.GenresAdded)
-            {
-                enrichedArtistIds.Add(upsertResult.Artist.Id);
-            }
-        }
-
-        return enrichedArtistIds;
     }
 
     private async Task RestoreAccounts(IEnumerable<AccountBackup> accounts)
@@ -152,15 +122,6 @@ public class BackupController : Controller
                         ImageData = Convert.FromBase64String(accountBackup.ProfilePicture.ImageDataBase64)
                     }
                     : null,
-                SpotifyTokens = accountBackup.SpotifyTokens is not null
-                    ? new SpotifyTokens
-                    {
-                        AccessToken = accountBackup.SpotifyTokens.AccessToken,
-                        RefreshToken = accountBackup.SpotifyTokens.RefreshToken,
-                        ExpirationDate = accountBackup.SpotifyTokens.ExpirationDate,
-                        AccountId = id,
-                    }
-                    : null,
                 PasswordHash = _hashingService.HashPassword(accountBackup.Name),
                 DateCreated = DateTime.UtcNow,
                 EmailVerifiedAt = accountBackup.EmailVerifiedAt,
@@ -173,7 +134,7 @@ public class BackupController : Controller
             };
             
             // Restoring account's artists
-            var artists = await _artistRepository.GetOrCreateAsync(accountBackup.Artists);
+            var artists = await _artistRepository.GetOrCreateAsync(accountBackup.ManualArtists);
             account.Artists.AddRange(artists);
             
             // Restoring account's musician roles

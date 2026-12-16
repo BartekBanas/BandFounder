@@ -12,6 +12,7 @@ public class SpotifyTokens : Entity
     
     public required string RefreshToken { get; set; }
     
+    [ConcurrencyCheck]
     public required DateTime ExpirationDate { get; set; }
     
     public virtual Account Account { get; init; } = null!;

@@ -60,6 +60,21 @@ public class SpotifyConnectionServiceTests
     }
 
     [Test]
+    public void OutagePreservesConnection()
+    {
+        var id = Guid.NewGuid();
+        _spotifyTokensRepository.GetOneAsync(id).Returns(new SpotifyTokens
+        {
+            AccountId = id, AccessToken = "old", RefreshToken = "refresh", ExpirationDate = DateTime.UtcNow.AddHours(-1)
+        });
+        _spotifyClient.RefreshTokenAsync("refresh", Arg.Any<SpotifyAppCredentials>())
+            .Returns<Task<SpotifyTokensResponse>>(_ => throw new HttpRequestException());
+
+        Assert.ThrowsAsync<HttpRequestException>(() => _spotifyConnectionService.GetAccessTokenAsync(id));
+        _spotifyTokensRepository.DidNotReceive().DeleteOneAsync(id);
+    }
+
+    [Test]
     public async Task LinkAccountToSpotify_Should_UpdateExistingTokens_WhenAlreadyConnected()
     {
         var userId = Guid.NewGuid();
