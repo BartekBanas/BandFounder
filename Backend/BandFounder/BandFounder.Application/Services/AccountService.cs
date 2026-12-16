@@ -30,7 +30,7 @@ public interface IAccountService
     Task AddMusicianRole(string role, Guid? accountId = null);
     Task DeleteAccountAsync(Guid? accountId = null);
     Task RemoveMusicianRole(string role, Guid? accountId = null);
-    Task ClearUserMusicProfile(Guid? accountId = null);
+    Task DisconnectSpotifyAsync();
     Task AddArtist(Guid accountId, string artistName);
     Task UpdateProfilePicture(Guid accountId, IFormFile file);
     Task<ProfilePicture> GetProfilePictureAsync(Guid accountId);
@@ -136,7 +136,7 @@ public class AccountService : IAccountService
             includeProperties:
             [
                 nameof(Account.Artists), "Artists.Genres",
-                nameof(Account.Chatrooms), nameof(Account.MusicianRoles), nameof(Account.SpotifyTokens)
+                nameof(Account.Chatrooms), nameof(Account.MusicianRoles)
             ]);
     }
 
@@ -519,20 +519,13 @@ public class AccountService : IAccountService
         await _accountRepository.SaveChangesAsync();
     }
 
-    public async Task ClearUserMusicProfile(Guid? accountId = null)
+    public async Task DisconnectSpotifyAsync()
     {
-        accountId ??= _authenticationService.GetUserId();
-        var account = await GetDetailedAccount(accountId);
+        var accountId = _authenticationService.GetUserId();
+        if (await _spotifyTokensRepository.GetOneAsync(accountId) is null) return;
 
-        if (account.SpotifyTokens is not null)
-        {
-            await _spotifyTokensRepository.DeleteOneAsync(account.SpotifyTokens.AccountId);
-        }
-        
-        account.Artists.Clear();
-        
-        await _accountRepository.SaveChangesAsync();
-        _musicProfileProvider.Invalidate(accountId.Value);
+        await _spotifyTokensRepository.DeleteOneAsync(accountId);
+        await _spotifyTokensRepository.SaveChangesAsync();
     }
 
     public async Task AddArtist(Guid accountId, string artistName)

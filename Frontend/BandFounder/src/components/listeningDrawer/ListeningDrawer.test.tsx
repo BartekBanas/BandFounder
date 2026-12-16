@@ -4,6 +4,7 @@ import {ListeningDrawer} from './ListeningDrawer';
 
 vi.mock('../../api/spotify', () => ({
     listeningLimit: 20,
+    onSpotifyDisconnected: () => () => {},
     getListeningItems: async (tab: string) => Array.from({length: 50}, (_, i) => ({
         id: String(i), name: `${tab} ${i}`, ...(tab === 'songs' ? {artistNames: ['Singer']} : {})
     })),

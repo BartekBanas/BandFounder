@@ -1,4 +1,4 @@
-﻿using BandFounder.Application.Dtos;
+using BandFounder.Application.Dtos;
 using BandFounder.Application.Dtos.Accounts;
 using BandFounder.Application.Services;
 using BandFounder.Domain.Exceptions;
@@ -219,10 +219,11 @@ public class AccountController : Controller
     }
 
     [Authorize]
-    [HttpPost("clearProfile")]
-    public async Task<IActionResult> ClearProfile()
+    [HttpPost("clearProfile")] // Older clients
+    [HttpDelete("spotify")]
+    public async Task<IActionResult> DisconnectSpotify()
     {
-        await _accountService.ClearUserMusicProfile();
+        await _accountService.DisconnectSpotifyAsync();
         
         return Ok();
     }

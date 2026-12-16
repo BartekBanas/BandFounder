@@ -1,7 +1,7 @@
 import {API_URL} from "../../../config";
 import {mantineErrorNotification, mantineSuccessNotification} from "../../common/mantineNotification";
 import {authorizedHeaders} from "../../../hooks/authentication";
-import {beginSpotifyAuthorization, completeSpotifyAuthorization} from "../../../api/spotify";
+import {beginSpotifyAuthorization, completeSpotifyAuthorization, notifySpotifyDisconnected} from "../../../api/spotify";
 
 export async function redirectToSpotifyAuthorizationPage() {
     try {
@@ -28,16 +28,17 @@ export async function linkAccountWithSpotifyFromCode(): Promise<void> {
     }
 }
 
-export async function deleteSpotifyCredential() {
+export async function deleteSpotifyCredential(): Promise<boolean> {
     try {
-        fetch(`${API_URL}/accounts/clearProfile`, {
-            method: 'POST',
-            headers: authorizedHeaders()
-        }).then(r => {
-            mantineSuccessNotification('Spotify account successfully disconnected');
+        const response = await fetch(`${API_URL}/accounts/spotify`, {
+            method: 'DELETE', headers: authorizedHeaders()
         });
-    } catch (error) {
-        mantineErrorNotification('Failed to disconnect your Spotify account');
-        console.error('Error deleting Spotify credential:', error);
+        if (!response.ok) throw new Error('Disconnect failed');
+        notifySpotifyDisconnected();
+        mantineSuccessNotification('Spotify account successfully disconnected');
+        return true;
+    } catch {
+        mantineErrorNotification('Failed to disconnect your Spotify account. Try again.');
+        return false;
     }
 }

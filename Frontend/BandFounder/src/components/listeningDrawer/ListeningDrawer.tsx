@@ -11,7 +11,7 @@ import {
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import HeadphonesIcon from '@mui/icons-material/Headphones';
-import {getListeningItems, listeningLimit, ListeningTab, SpotifyTimeRange, TopArtist, TopTrack} from '../../api/spotify';
+import {onSpotifyDisconnected, getListeningItems, listeningLimit, ListeningTab, SpotifyTimeRange, TopArtist, TopTrack} from '../../api/spotify';
 import spotifyLogo from './spotify-white.svg';
 import '../../styles/customScrollbar.css';
 import './ListeningDrawer.css';
@@ -36,6 +36,11 @@ export const ListeningDrawer: FC = () => {
         }
 
         let cancelled = false;
+        const unsubscribe = onSpotifyDisconnected(() => {
+            cancelled = true;
+            setItems([]);
+            setStatus('unlinked');
+        });
         setStatus('loading');
         getListeningItems(tab, timeRange).then(result => {
             if (cancelled) return;
@@ -45,7 +50,10 @@ export const ListeningDrawer: FC = () => {
             if (!cancelled) setStatus('error');
         });
 
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+            unsubscribe();
+        };
     }, [opened, timeRange, tab]);
 
     const handlePeriodChange = (

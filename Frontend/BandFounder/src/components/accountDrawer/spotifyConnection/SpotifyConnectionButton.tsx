@@ -1,39 +1,48 @@
 import {useEffect, useState} from "react";
-import {isSpotifyConnected} from "../../../api/spotify";
-import {useNavigate} from "react-router-dom";
+import {isSpotifyConnected, onSpotifyDisconnected} from "../../../api/spotify";
 import {deleteSpotifyCredential, redirectToSpotifyAuthorizationPage} from "./spotifyConnection";
-import {sleep} from "../../common/utils";
 import {muiDarkTheme} from "../../../styles/muiDarkTheme";
 import {SpotifyIcon} from "./SpotifyIcon";
 import {Button, Dialog, DialogActions, DialogContent, DialogTitle, Link} from "@mui/material";
 
 export function SpotifyConnectionButton() {
     const [showConsent, setShowConsent] = useState(false);
-    const [isConnectedToSpotify, setIsConnectedToSpotify] = useState<boolean>(false);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [refresh, setRefresh] = useState<boolean>(false);
-    const navigate = useNavigate();
+    const [status, setStatus] = useState<'checking' | 'linked' | 'unlinked' | 'error'>('checking');
+    const [pending, setPending] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
-        const checkSpotifyConnection = async () => {
-            const isConnected = await isSpotifyConnected();
-            setIsConnectedToSpotify(isConnected);
-            setLoading(false);
+        let cancelled = false;
+        const unsubscribe = onSpotifyDisconnected(() => {
+            cancelled = true;
+            setStatus('unlinked');
+        });
+        setStatus('checking');
+        isSpotifyConnected().then(connected => {
+            if (!cancelled) setStatus(connected ? 'linked' : 'unlinked');
+        }).catch(() => {
+            if (!cancelled) setStatus('error');
+        });
+        return () => {
+            cancelled = true;
+            unsubscribe();
         };
-
-        checkSpotifyConnection();
-    }, [navigate, refresh]);
+    }, [attempt]);
 
     const handleDelete = async () => {
-        await deleteSpotifyCredential();
-        await sleep(100);
-
-        setRefresh(!refresh);
+        if (pending) return;
+        setPending(true);
+        if (await deleteSpotifyCredential()) setStatus('unlinked');
+        setPending(false);
     };
+
+    if (status === 'error') {
+        return <Button onClick={() => setAttempt(value => value + 1)}>Retry Spotify connection check</Button>;
+    }
 
     return (
         <>
-            {isConnectedToSpotify ? (
+            {status === 'linked' ? (
                 <Button
                     variant="contained"
                     sx={{
@@ -44,9 +53,10 @@ export function SpotifyConnectionButton() {
                         },
                     }}
                     startIcon={<SpotifyIcon/>}
+                    disabled={pending}
                     onClick={handleDelete}
                 >
-                    Disconnect with Spotify
+                    {pending ? 'Disconnecting?' : 'Disconnect Spotify'}
                 </Button>
             ) : (
                 <Button
@@ -58,7 +68,7 @@ export function SpotifyConnectionButton() {
                             backgroundColor: muiDarkTheme.palette.success.dark,
                         },
                     }}
-                    disabled={loading}
+                    disabled={status === 'checking'}
                     onClick={() => setShowConsent(true)}
                     startIcon={<SpotifyIcon/>}
                 >

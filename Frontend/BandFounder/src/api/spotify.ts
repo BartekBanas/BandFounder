@@ -2,6 +2,27 @@ import {API_URL} from "../config";
 import {authorizedHeaders, getUserId} from "../hooks/authentication";
 import {mantineInformationNotification} from "../components/common/mantineNotification";
 
+export const spotifyDisconnected = 'bandfounder:spotify-disconnected';
+
+export function notifySpotifyDisconnected() {
+    window.dispatchEvent(new Event(spotifyDisconnected));
+    if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel(spotifyDisconnected);
+        channel.postMessage('disconnected');
+        channel.close();
+    }
+}
+
+export function onSpotifyDisconnected(listener: () => void) {
+    window.addEventListener(spotifyDisconnected, listener);
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(spotifyDisconnected) : null;
+    channel?.addEventListener('message', listener);
+    return () => {
+        channel?.close();
+        window.removeEventListener(spotifyDisconnected, listener);
+    };
+}
+
 const SPOTIFY_REAUTH_NOTIFICATION =
     'Your Spotify connection has expired. Please link your Spotify account again.';
 
@@ -55,7 +76,10 @@ export async function getListeningItems(tab: ListeningTab, timeRange: SpotifyTim
         headers: authorizedHeaders(), cache: 'no-store'
     });
     if (response.status === 410) mantineInformationNotification(SPOTIFY_REAUTH_NOTIFICATION);
-    if (response.status === 410 || response.status === 422) return null;
+    if (response.status === 410 || response.status === 422) {
+        notifySpotifyDisconnected();
+        return null;
+    }
     if (!response.ok) throw new Error('Failed to load Spotify listening stats');
     return await response.json() as (TopArtist | TopTrack)[];
 }
