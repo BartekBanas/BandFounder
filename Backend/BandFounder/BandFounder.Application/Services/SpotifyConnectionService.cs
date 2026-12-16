@@ -15,11 +15,11 @@ public interface ISpotifyConnectionService
     Task<string> GetAccessTokenAsync(Guid userId);
     Task<List<SpotifyArtistDto>> GetTopArtistsAsync(
         Guid userId,
-        int limit = 50,
+        int limit = SpotifyTimeRange.DisplayLimit,
         string timeRange = SpotifyTimeRange.Default);
     Task<List<SpotifyTrackDto>> GetTopTracksAsync(
         Guid userId,
-        int limit = 50,
+        int limit = SpotifyTimeRange.DisplayLimit,
         string timeRange = SpotifyTimeRange.Default);
     Task<List<SpotifyArtistDto>> GetFollowedArtistsAsync(Guid userId);
 }
@@ -164,7 +164,7 @@ public class SpotifyConnectionService(
 
     public async Task<List<SpotifyArtistDto>> GetTopArtistsAsync(
         Guid userId,
-        int limit = 50,
+        int limit = SpotifyTimeRange.DisplayLimit,
         string timeRange = SpotifyTimeRange.Default)
     {
         return await ReadAsync(userId, accessToken => spotifyClient.GetTopArtistsAsync(
@@ -175,7 +175,7 @@ public class SpotifyConnectionService(
 
     public async Task<List<SpotifyTrackDto>> GetTopTracksAsync(
         Guid userId,
-        int limit = 50,
+        int limit = SpotifyTimeRange.DisplayLimit,
         string timeRange = SpotifyTimeRange.Default)
     {
         return await ReadAsync(userId, accessToken => spotifyClient.GetTopTracksAsync(

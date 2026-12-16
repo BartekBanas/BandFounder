@@ -19,13 +19,13 @@ public class SpotifyTimeRangeTests
         Assert.That(SpotifyTimeRange.Normalize(input), Is.EqualTo(expected));
     }
 
-    [TestCase(null, 50)]
+    [TestCase(null, 20)]
     [TestCase(-10, 1)]
     [TestCase(1, 1)]
-    [TestCase(25, 25)]
-    [TestCase(50, 50)]
-    [TestCase(51, 50)]
-    public void ClampLimit_ClampsBetweenOneAndFifty(int? input, int expected)
+    [TestCase(25, 20)]
+    [TestCase(50, 20)]
+    [TestCase(51, 20)]
+    public void ClampLimit_ClampsBetweenOneAndTwenty(int? input, int expected)
     {
         Assert.That(SpotifyTimeRange.ClampLimit(input), Is.EqualTo(expected));
     }
@@ -39,6 +39,6 @@ public class SpotifyTimeRangeTests
     [Test]
     public void ClampLimit_ClampsProvidedDefault()
     {
-        Assert.That(SpotifyTimeRange.ClampLimit(null, 500), Is.EqualTo(50));
+        Assert.That(SpotifyTimeRange.ClampLimit(null, 500), Is.EqualTo(20));
     }
 }

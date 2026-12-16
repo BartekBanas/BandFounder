@@ -81,7 +81,7 @@ public class SpotifyBrokerController : ControllerBase
             accountId,
             resolvedLimit,
             SpotifyTimeRange.Normalize(timeRange));
-        var artists = artistDtoList.Select(artist => new TopArtistDto
+        var artists = artistDtoList.Take(resolvedLimit).Select(artist => new TopArtistDto
         {
             Id = artist.Id,
             Name = artist.Name,
@@ -107,12 +107,12 @@ public class SpotifyBrokerController : ControllerBase
             return Forbid();
         }
 
-        var resolvedLimit = SpotifyTimeRange.ClampLimit(limit, defaultLimit: 50);
+        var resolvedLimit = SpotifyTimeRange.ClampLimit(limit);
         var trackDtoList = await _spotifyConnectionService.GetTopTracksAsync(
             accountId,
             resolvedLimit,
             SpotifyTimeRange.Normalize(timeRange));
-        var tracks = trackDtoList.Select(track => new TopTrackDto
+        var tracks = trackDtoList.Take(resolvedLimit).Select(track => new TopTrackDto
         {
             Id = track.Id,
             Name = track.Name,
@@ -136,7 +136,12 @@ public class SpotifyBrokerController : ControllerBase
         }
 
         var artistDtoList = await _spotifyConnectionService.GetFollowedArtistsAsync(accountId);
-        var artists = artistDtoList.Select(artist => artist.Name).ToList();
+        var artists = artistDtoList.Take(SpotifyTimeRange.DisplayLimit).Select(artist => new TopArtistDto
+        {
+            Id = artist.Id,
+            Name = artist.Name,
+            ImageUrl = artist.Images.FirstOrDefault()?.Url
+        }).ToList();
 
         return Ok(artists);
     }
