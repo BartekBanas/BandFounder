@@ -5,7 +5,7 @@ namespace BandFounder.Domain.Entities;
 public class Artist : Entity
 {
     [Key]
-    public required string Id { get; set; } // Spotify ID for the artist
+    public required string Id { get; set; }
 
     public required string Name { get; set; }
 

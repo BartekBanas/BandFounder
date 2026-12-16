@@ -13,7 +13,6 @@ public interface ISpotifyConnectionService
     Task CreateSpotifyTokens(SpotifyTokensDto spotifyTokens, Guid userId);
     Task<SpotifyTokensDto> GetSpotifyTokens(Guid userId);
     Task<string> GetAccessTokenAsync(Guid userId);
-    Task<List<SpotifyArtistDto>> SaveRelevantArtists(Guid userId);
     Task<List<SpotifyArtistDto>> GetTopArtistsAsync(
         Guid userId,
         int limit = 50,
@@ -28,12 +27,8 @@ public interface ISpotifyConnectionService
 public class SpotifyConnectionService(
     ISpotifyClient spotifyClient,
     IRepository<SpotifyTokens> spotifyTokensRepository,
-    IRepository<Artist> artistRepository,
     IRepository<Account> accountRepository,
-    IRepository<Genre> genreRepository,
-    ISpotifyAppCredentialsService spotifyAppCredentialsService,
-    IMusicProfileProvider musicProfileProvider,
-    IUnitOfWork unitOfWork)
+    ISpotifyAppCredentialsService spotifyAppCredentialsService)
     : ISpotifyConnectionService
 {
     public async Task LinkAccountToSpotify(SpotifyConnectionDto dto, Guid userId)
@@ -50,7 +45,6 @@ public class SpotifyConnectionService(
         };
 
         await UpsertSpotifyTokens(tokensDto, userId);
-        await SaveRelevantArtists(userId);
     }
 
     public async Task CreateSpotifyTokens(SpotifyTokensDto spotifyTokens, Guid userId)
@@ -168,55 +162,6 @@ public class SpotifyConnectionService(
         spotifyTokens.ExpirationDate = DateTime.UtcNow.AddSeconds(duration - 60);
 
         await spotifyTokensRepository.SaveChangesAsync();
-    }
-
-    public async Task<List<SpotifyArtistDto>> SaveRelevantArtists(Guid userId)
-    {
-        var userArtists = await RetrieveSpotifyUsersArtistsAsync(userId);
-        var savedArtists = new List<SpotifyArtistDto>();
-        var enrichedArtistIds = new HashSet<string>();
-
-        await unitOfWork.ExecuteInTransactionAsync(async () =>
-        {
-            var account = await accountRepository.GetOneRequiredAsync(key: userId,
-                keyPropertyName: nameof(Account.Id), includeProperties: nameof(Account.Artists));
-
-            foreach (var artistDto in userArtists)
-            {
-                var upsertResult = await artistRepository.GetOrCreateWithEnrichmentAsync(genreRepository,
-                    artistDto.Name, artistDto.Genres, artistDto.Popularity, artistDto.Id);
-                var artistEntity = upsertResult.Artist;
-
-                if (upsertResult.GenresAdded)
-                {
-                    enrichedArtistIds.Add(artistEntity.Id);
-                }
-
-                if (account.Artists.All(artist => artist.Id != artistEntity.Id))
-                {
-                    account.Artists.Add(artistEntity);
-                    savedArtists.Add(artistDto);
-                }
-            }
-
-            await accountRepository.SaveChangesAsync();
-        });
-
-        musicProfileProvider.Invalidate(userId);
-        if (enrichedArtistIds.Count > 0)
-        {
-            await musicProfileProvider.InvalidateForArtistsAsync(enrichedArtistIds);
-        }
-
-        return savedArtists;
-    }
-
-    public async Task<List<SpotifyArtistDto>> RetrieveSpotifyUsersArtistsAsync(Guid userId)
-    {
-        var topArtists = await GetTopArtistsAsync(userId);
-        var followedArtists = await GetFollowedArtistsAsync(userId);
-
-        return topArtists.Concat(followedArtists).DistinctBy(artist => artist.Id).ToList();
     }
 
     public async Task<List<SpotifyArtistDto>> GetTopArtistsAsync(

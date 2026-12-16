@@ -29,8 +29,6 @@ export const AddArtistModal: FC = () => {
 
     const fetchMyArtists = async (): Promise<void> => {
         try {
-            console.log(`My auth token: ${authorizedHeaders()}`);
-
             const response = await fetch(`${API_URL}/accounts/${getUserId()}/artists`, {
                 method: 'GET',
                 headers: authorizedHeaders()
@@ -103,6 +101,10 @@ export const AddArtistModal: FC = () => {
                     </Typography>
 
                     <Stack spacing={3} alignItems="center">
+                        <Typography variant="body2">
+                            Only artists you enter here appear on your profile and count toward matches.
+                            Re-enter any missing favorites from before Spotify imports ended.
+                        </Typography>
                         <Autocomplete
                             options={filteredAccounts}
                             freeSolo

@@ -1,4 +1,4 @@
-﻿using BandFounder.Application.Dtos.Accounts;
+using BandFounder.Application.Dtos.Accounts;
 using BandFounder.Application.Services;
 using BandFounder.Infrastructure.Spotify;
 using BandFounder.Infrastructure.Spotify.Dto;
@@ -61,17 +61,6 @@ public class SpotifyBrokerController : ControllerBase
         var credentialsDto = await _spotifyConnectionService.GetSpotifyTokens(userId);
 
         return Ok(credentialsDto);
-    }
-    
-    [Authorize]
-    [HttpPost("spotify/update-artists")]
-    public async Task<IActionResult> UpdateArtistsFromSpotify()
-    {
-        var userId = _authenticationService.GetUserId();
-        
-        var newlyAddedArtists = await _spotifyConnectionService.SaveRelevantArtists(userId);
-
-        return Ok(newlyAddedArtists);
     }
     
     [Authorize]
