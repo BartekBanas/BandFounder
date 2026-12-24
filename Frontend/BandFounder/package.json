@@ -30,7 +30,7 @@
     "@vitejs/plugin-react": "^6.0.2",
     "globals": "^15.15.0",
     "jsdom": "^29.1.1",
-    "react-router-dom": "^7.18.2",
+    "react-router-dom": "^7.18.8",
     "typescript": "~5.7.2",
     "vite": "^8.4.6",
     "vitest": "^4.1.12",
